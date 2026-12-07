@@ -292,8 +292,15 @@ func rotationFromMatrix(m [9]int32) int {
 }
 
 // trakMetaExtractPaths lists every box path readTrakMeta pulls in one pass. Sample
-// entry types with ffprobe names (HEVC, AV1, VP9, PCM, …) must be listed here so
-// probe does not fall back to a second stsd header walk.
+// entry types abema/go-mp4 can decode (HEVC, AV1, VP9, …) are listed here so probe
+// does not fall back to a second stsd header walk.
+//
+// Every sample entry listed MUST have a payload decoder registered in go-mp4:
+// ExtractBoxesWithPayload unmarshals each match, and an unregistered type fails
+// the whole call with ErrBoxInfoNotFound. Entries it cannot decode (Dolby Vision
+// dvh1/dvhe, ProRes apch/apcn/apcs/apco/ap4h/ap4x, PCM, other audio) are
+// deliberately left out and resolved by the stsdEntryBoxes header fallback in
+// readTrakMeta. TestTrakMetaExtractPathsRegistered guards this.
 func trakMetaExtractPaths() []mp4.BoxPath {
 	paths := []mp4.BoxPath{
 		{mp4.BoxTypeMdia(), mp4.BoxTypeHdlr()},
@@ -321,14 +328,6 @@ func trakMetaExtractPaths() []mp4.BoxPath {
 	addEntry(mp4.BoxTypeHev1())
 	addEntry(mp4.BoxTypeAv01())
 	addEntry(mp4.BoxTypeVp09())
-	// Other visual sample entries (ProRes, Dolby Vision). PCM and uncommon
-	// audio entries still use the stsd header fallback so abema does not need to
-	// unmarshal every entry type.
-	for _, fc := range []string{
-		"dvh1", "dvhe", "apch", "apcn", "apcs", "apco", "ap4h", "ap4x",
-	} {
-		addEntry(mp4.StrToBoxType(fc))
-	}
 	return paths
 }
 
