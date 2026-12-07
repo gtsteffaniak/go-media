@@ -123,19 +123,7 @@ func readTrakMeta(rs io.ReadSeeker, r io.ReaderAt, size int64, trak *mp4.BoxInfo
 	if _, err := rs.Seek(0, io.SeekStart); err != nil {
 		return meta, err
 	}
-	stsdPaths := []mp4.BoxPath{
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeMp4v()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeAvc1()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeMp4a()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeWvtt()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeStpp()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(), mp4.BoxTypeSbtt()},
-	}
-	bips, err := mp4.ExtractBoxesWithPayload(rs, trak, append([]mp4.BoxPath{
-		{mp4.BoxTypeMdia(), mp4.BoxTypeHdlr()},
-		{mp4.BoxTypeMdia(), mp4.BoxTypeMdhd()},
-		{mp4.BoxTypeTkhd()},
-	}, stsdPaths...))
+	bips, err := mp4.ExtractBoxesWithPayload(rs, trak, trakMetaExtractPaths())
 	if err != nil {
 		return meta, err
 	}
@@ -301,6 +289,46 @@ func rotationFromMatrix(m [9]int32) int {
 		r -= 360
 	}
 	return r
+}
+
+// trakMetaExtractPaths lists every box path readTrakMeta pulls in one pass. Sample
+// entry types abema/go-mp4 can decode (HEVC, AV1, VP9, …) are listed here so probe
+// does not fall back to a second stsd header walk.
+//
+// Every sample entry listed MUST have a payload decoder registered in go-mp4:
+// ExtractBoxesWithPayload unmarshals each match, and an unregistered type fails
+// the whole call with ErrBoxInfoNotFound. Entries it cannot decode (Dolby Vision
+// dvh1/dvhe, ProRes apch/apcn/apcs/apco/ap4h/ap4x, PCM, other audio) are
+// deliberately left out and resolved by the stsdEntryBoxes header fallback in
+// readTrakMeta. TestTrakMetaExtractPathsRegistered guards this.
+func trakMetaExtractPaths() []mp4.BoxPath {
+	paths := []mp4.BoxPath{
+		{mp4.BoxTypeMdia(), mp4.BoxTypeHdlr()},
+		{mp4.BoxTypeMdia(), mp4.BoxTypeMdhd()},
+		{mp4.BoxTypeTkhd()},
+	}
+	stsd := []mp4.BoxType{
+		mp4.BoxTypeMdia(), mp4.BoxTypeMinf(), mp4.BoxTypeStbl(), mp4.BoxTypeStsd(),
+	}
+	seen := map[mp4.BoxType]struct{}{}
+	addEntry := func(entry mp4.BoxType) {
+		if _, ok := seen[entry]; ok {
+			return
+		}
+		seen[entry] = struct{}{}
+		paths = append(paths, append(slices.Clone(stsd), entry))
+	}
+	addEntry(mp4.BoxTypeMp4v())
+	addEntry(mp4.BoxTypeAvc1())
+	addEntry(mp4.BoxTypeMp4a())
+	addEntry(mp4.BoxTypeWvtt())
+	addEntry(mp4.BoxTypeStpp())
+	addEntry(mp4.BoxTypeSbtt())
+	addEntry(mp4.BoxTypeHvc1())
+	addEntry(mp4.BoxTypeHev1())
+	addEntry(mp4.BoxTypeAv01())
+	addEntry(mp4.BoxTypeVp09())
+	return paths
 }
 
 // sampleEntryCandidates lists the named sample entry types to look for, given the
