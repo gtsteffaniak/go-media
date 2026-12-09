@@ -24,6 +24,12 @@ func Duration(r io.ReaderAt, size int64) (DurationResult, error) {
 		return DurationResult{}, err
 	}
 	defer release()
+	return duration(r, size)
+}
+
+// duration is Duration without taking a read slot, for callers that already
+// hold one (Probe).
+func duration(r io.ReaderAt, size int64) (DurationResult, error) {
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return DurationResult{}, mapErr(err)

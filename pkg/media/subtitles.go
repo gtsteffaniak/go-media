@@ -33,6 +33,12 @@ func ListSubtitleTracks(r io.ReaderAt, size int64) ([]SubtitleTrack, error) {
 		return nil, err
 	}
 	defer release()
+	return listSubtitleTracks(r, size)
+}
+
+// listSubtitleTracks is ListSubtitleTracks without taking a read slot, for
+// callers that already hold one (Probe).
+func listSubtitleTracks(r io.ReaderAt, size int64) ([]SubtitleTrack, error) {
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return nil, mapErr(err)

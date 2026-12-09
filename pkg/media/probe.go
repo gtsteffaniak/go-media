@@ -116,7 +116,7 @@ func probeOther(r io.ReaderAt, size int64, id format.ID, info *ProbeInfo) (*Prob
 		return info, nil
 	}
 
-	if dr, err := Duration(r, size); err == nil {
+	if dr, err := duration(r, size); err == nil {
 		info.Duration = dr.Duration
 		info.DurationSrc = dr.Source
 	}
@@ -151,7 +151,7 @@ func probeOther(r io.ReaderAt, size int64, id format.ID, info *ProbeInfo) (*Prob
 	if isMKV {
 		info.SubtitleTracks = subtitleTracksFromStreams(mkvStreams)
 	} else {
-		subs, _ := ListSubtitleTracks(r, size)
+		subs, _ := listSubtitleTracks(r, size)
 		info.SubtitleTracks = subs
 	}
 

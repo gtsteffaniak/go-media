@@ -292,3 +292,24 @@ func TestSetLimitersConcurrentWithReads(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+// Probe calls Duration and ListSubtitleTracks internally for non-MP4
+// containers. Those internal calls must not take a second probe slot, or a
+// one-slot limiter (or eight concurrent Probes on the default) deadlocks.
+func TestProbeDoesNotReacquireProbeSlot(t *testing.T) {
+	resetLimiters(t)
+	SetLimiters(Limiters{Probe: NewLimiter(1)})
+	for _, name := range []string{"silence.wav", "tone.mp3", "tone.flac", "mpeg4_asp_176x144.mkv", "blue.webm", "testsrc_96x64.mp4"} {
+		b, size := fixture(t, name)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = Probe(bytes.NewReader(b), size)
+		}()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("Probe(%s) blocked on a nested probe-slot acquire", name)
+		}
+	}
+}
