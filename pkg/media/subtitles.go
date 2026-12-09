@@ -1,7 +1,9 @@
 package media
 
 import (
+	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +81,43 @@ func ExtractEmbeddedSubtitle(r io.ReaderAt, size int64, streamIndex int) (string
 		return vtt, mapErr(err)
 	default:
 		return "", Unsupported("subtitle extract", string(id))
+	}
+}
+
+// ExtractEmbeddedSubtitleWindow returns WebVTT for the cues of an embedded
+// subtitle stream that start in [start, start+duration) seconds on the
+// container clock. Cue times are relative to start (a cue at 5 s in a window
+// starting at 4.25 s is written at 00:00.750) and cue ends are not clipped to
+// the window. Cues that start before start are not included. A window with no
+// cues returns "WEBVTT\n".
+//
+// It matches go-ffmpeg's ExtractSubtitleWindow, which runs ffmpeg over a
+// concat inpoint/outpoint window, but only reads the Cluster headers or sample
+// table it needs plus the cues in range, so its cost does not grow with the
+// length of the file.
+//
+// start and duration must be finite, duration must be positive and
+// streamIndex non-negative; otherwise a plain error is returned. Unsupported containers and codecs
+// (bitmap subtitles, stpp/TTML tracks, unknown codecs) return
+// ErrUnsupported, so callers can fall back to ffmpeg.
+func ExtractEmbeddedSubtitleWindow(r io.ReaderAt, size int64, streamIndex int, start, duration float64) (string, error) {
+	if streamIndex < 0 || math.IsNaN(start) || math.IsInf(start, 0) ||
+		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
+		return "", errors.New("invalid subtitle interval")
+	}
+	id, err := sniff.Detect(r, size)
+	if err != nil {
+		return "", mapErr(err)
+	}
+	switch id {
+	case format.MKV, format.WebM:
+		vtt, err := matroska.ExtractSubtitleWindowWebVTT(r, size, streamIndex, start, duration)
+		return vtt, mapErr(err)
+	case format.MP4:
+		vtt, err := isobmff.ExtractSubtitleWindowWebVTT(r, size, streamIndex, start, duration)
+		return vtt, mapErr(err)
+	default:
+		return "", Unsupported("subtitle window extract", string(id))
 	}
 }
 

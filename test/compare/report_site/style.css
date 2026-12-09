@@ -407,3 +407,6 @@ body.capture-mode #charts-metrics {
 body.capture-mode #chart-timing-histogram {
   min-height: 240px;
 }
+
+.detail-cell { color: var(--muted); font-size: 0.85rem; max-width: 36rem; word-break: break-word; }
+.chart-caption { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.5rem; }
