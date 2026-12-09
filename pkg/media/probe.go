@@ -21,6 +21,11 @@ import (
 
 // Probe inspects a media file and returns duration, streams, tags, and subtitle track list.
 func Probe(r io.ReaderAt, size int64) (*ProbeInfo, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if size <= 0 {
 		return nil, ErrCorrupt
 	}

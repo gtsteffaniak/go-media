@@ -41,6 +41,11 @@ func (t ImageTransform) IsIdentity() bool {
 // "no transform", so callers do not mistake an unreadable file for an
 // unrotated one.
 func HEIFTransform(r io.ReaderAt, size int64) (t ImageTransform, err error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return ImageTransform{}, err
+	}
+	defer release()
 	defer func() {
 		if p := recover(); p != nil {
 			t, err = ImageTransform{}, panicErr(p)

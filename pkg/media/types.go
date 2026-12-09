@@ -1,6 +1,9 @@
 package media
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // Format identifies the detected container.
 type Format string
@@ -161,6 +164,10 @@ type ThumbnailOptions struct {
 	// (DCI 4K). Frames above the cap return ErrUnsupportedProfile.
 	MaxAV1FrameLongSide  int
 	MaxAV1FrameShortSide int
+	// Context, when non-nil, cancels waiting for a thumbnail decode slot (see
+	// Limiter and SetLimiters). It does not interrupt a decode already running.
+	// When nil, a context attached with WithContext is used, else no cancellation.
+	Context context.Context
 }
 
 // ThumbnailResult holds encoded image bytes and how they were obtained.
