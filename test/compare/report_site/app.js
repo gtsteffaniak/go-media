@@ -99,6 +99,9 @@ function timingComparableRow(r) {
   return r.status === 'supported' || r.status === 'mismatch';
 }
 
+/** Checks that have their own tab (Subtitles, Keyframes); not part of the headline latency charts. */
+const SECTION_CHECKS = new Set(['subtitle_extract', 'subtitle_window', 'keyframes']);
+
 function timingGateRow(r) {
   return r.check === 'thumbnail_small' || r.check === 'thumbnail_large';
 }
@@ -199,7 +202,7 @@ function sumMsByAsset(results) {
   const go = {};
   const ff = {};
   for (const r of results) {
-    if (!timingComparableRow(r) || (r.ffmpegMs || 0) <= 0) continue;
+    if (!timingComparableRow(r) || (r.ffmpegMs || 0) <= 0 || SECTION_CHECKS.has(r.check)) continue;
     const id = r.assetId;
     go[id] = (go[id] || 0) + goMsForCompare(r);
     ff[id] = (ff[id] || 0) + r.ffmpegMs;
@@ -238,7 +241,7 @@ function ffmpegActionAverages(report) {
     return { go: t.avgGoMediaMs, ff: t.avgFfmpegMs, n: t.ffmpegActionRows };
   }
   const rows = (report.results || []).filter(
-    (r) => timingComparableRow(r) && (r.ffmpegMs || 0) > 0,
+    (r) => timingComparableRow(r) && (r.ffmpegMs || 0) > 0 && !SECTION_CHECKS.has(r.check),
   );
   if (!rows.length) return { go: 0, ff: 0, n: 0 };
   let goSum = 0;
@@ -862,6 +865,111 @@ function renderCharts(report) {
   }));
 }
 
+/** "12×" style label for how many times faster go-media is than the reference run. */
+function fasterByLabel(r) {
+  if (!r.goMediaMs || !r.ffmpegMs || r.goMediaMs <= 0) return '—';
+  const x = r.ffmpegMs / r.goMediaMs;
+  const cls = x >= 1 ? 'delta-good' : 'delta-bad';
+  return `<span class="${cls}">${x >= 10 ? x.toFixed(0) : x.toFixed(1)}×</span>`;
+}
+
+function sectionCards(containerId, rows) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const counts = {};
+  for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
+  el.innerHTML = '';
+  const add = (label, value, cls) => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<div class="label">${label}</div><div class="value ${cls || ''}">${value}</div>`;
+    el.appendChild(div);
+  };
+  add('comparisons', rows.length);
+  for (const st of ['supported', 'typed_unsupported', 'mismatch', 'error', 'skipped']) {
+    if (counts[st]) add(st, counts[st], `status-${st}`);
+  }
+}
+
+/** Fills a sortable results table for the rows of one report section. */
+function renderSectionTable(tableId, rows, withCheckColumn) {
+  const table = document.getElementById(tableId);
+  if (!table) return;
+  const sortVal = (r, key) => {
+    switch (key) {
+      case 'assetId': return r.assetId;
+      case 'check': return r.check;
+      case 'status': return statusRank(r.status);
+      case 'compared': return r.compared ?? -1;
+      case 'goMediaMs': return r.goMediaMs ?? -1;
+      case 'ffmpegMs': return r.ffmpegMs ?? -1;
+      case 'speedup': return r.goMediaMs > 0 && r.ffmpegMs > 0 ? r.ffmpegMs / r.goMediaMs : -1;
+      default: return '';
+    }
+  };
+  const render = (sortKey, sortDir) => {
+    const sorted = rows.slice().sort((a, b) => {
+      const va = sortVal(a, sortKey);
+      const vb = sortVal(b, sortKey);
+      if (va < vb) return -sortDir;
+      if (va > vb) return sortDir;
+      return 0;
+    });
+    const tbody = table.querySelector('tbody');
+    tbody.innerHTML = sorted.map((r) => `<tr>
+        <td>${r.assetId}</td>
+        ${withCheckColumn ? `<td>${r.check}</td>` : ''}
+        <td class="status-${r.status}">${r.status}</td>
+        <td>${r.compared != null ? `${r.compared} ${r.comparedUnit || ''}` : '—'}</td>
+        <td>${r.goMediaMs ? r.goMediaMs.toFixed(2) : '—'}</td>
+        <td>${r.ffmpegMs ? r.ffmpegMs.toFixed(1) : '—'}</td>
+        <td>${fasterByLabel(r)}</td>
+        <td class="detail-cell">${r.detail || (r.fieldDiffs || []).join('; ')}</td>
+      </tr>`).join('');
+  };
+  makeSortable(table, () => rows, render)();
+}
+
+function renderSubtitleChart(rows) {
+  const canvas = document.getElementById('chart-subtitles');
+  if (!canvas || typeof Chart === 'undefined') return;
+  const timed = rows.filter((r) => timingComparableRow(r) && r.goMediaMs > 0 && r.ffmpegMs > 0);
+  const labels = timed.map((r) => `${r.assetId} · ${r.check.replace('subtitle_', '')}`);
+  const wrap = canvas.closest('.chart-wrap');
+  if (wrap) wrap.style.height = `${Math.max(220, labels.length * 26 + 70)}px`;
+  chartInstances.push(new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'go-media', data: timed.map((r) => r.goMediaMs), backgroundColor: CHART_GO_COLOR, borderRadius: 3 },
+        { label: 'ffmpeg', data: timed.map((r) => r.ffmpegMs), backgroundColor: CHART_FF_COLOR, borderRadius: 3 },
+      ],
+    },
+    options: pairedMsChartOptions('Subtitle work per asset (milliseconds, log scale)', {
+      scales: {
+        x: {
+          type: 'logarithmic',
+          grid: { color: '#2a3544' },
+          ticks: { color: '#9aa8bc' },
+          title: { display: true, text: 'milliseconds (log)', color: '#9aa8bc' },
+        },
+        y: { grid: { display: false }, ticks: { color: '#e7ecf3', font: { size: 11 }, autoSkip: false } },
+      },
+    }),
+  }));
+}
+
+function renderSections(report) {
+  const subs = report.results.filter((r) => r.check === 'subtitle_extract' || r.check === 'subtitle_window');
+  sectionCards('subtitle-cards', subs);
+  renderSectionTable('subtitle-table', subs, true);
+  renderSubtitleChart(subs);
+  const keys = report.results.filter((r) => r.check === 'keyframes');
+  sectionCards('keyframe-cards', keys);
+  renderSectionTable('keyframe-table', keys, false);
+}
+
 function renderReport(report) {
   reportData = report;
   const s = report.summary;
@@ -907,7 +1015,7 @@ function renderReport(report) {
   extra.innerHTML = `<div class="label">avg speed vs ffmpeg</div><div class="value ${(t.avgTimingDeltaPct || 0) <= 0 ? 'delta-good' : 'delta-bad'}">${formatSpeedCompare(t.avgTimingDeltaPct)}</div>`;
   cards.appendChild(extra);
 
-  const checks = ['duration', 'probe', 'tags', 'artwork', 'lyrics', 'subtitles', 'thumbnail_small', 'thumbnail_large'];
+  const checks = ['duration', 'probe', 'tags', 'artwork', 'lyrics', 'subtitles', 'subtitle_extract', 'subtitle_window', 'keyframes', 'thumbnail_small', 'thumbnail_large'];
   const byAsset = {};
   for (const r of report.results) {
     if (!byAsset[r.assetId]) byAsset[r.assetId] = {};
@@ -1108,6 +1216,7 @@ function renderReport(report) {
   }
   renderCharts(report);
   renderBuildModeCharts(modeRows);
+  renderSections(report);
   requestAnimationFrame(() => {
     if (!document.getElementById('view-statistics')?.classList.contains('hidden')) {
       resizeCharts();
@@ -1127,25 +1236,21 @@ function resizeCharts() {
 
 const REPORT_VIEW_KEY = 'compare-report-view';
 
+const REPORT_VIEWS = ['statistics', 'subtitles', 'keyframes', 'data'];
+
 function setReportView(view) {
-  const stats = document.getElementById('view-statistics');
-  const data = document.getElementById('view-data');
-  const tabs = document.querySelectorAll('.view-toggle [data-view]');
-  const isStats = view === 'statistics';
-  if (stats) {
-    stats.classList.toggle('hidden', !isStats);
-    stats.hidden = !isStats;
+  for (const name of REPORT_VIEWS) {
+    const el = document.getElementById(`view-${name}`);
+    if (!el) continue;
+    el.classList.toggle('hidden', name !== view);
+    el.hidden = name !== view;
   }
-  if (data) {
-    data.classList.toggle('hidden', isStats);
-    data.hidden = isStats;
-  }
-  tabs.forEach((btn) => {
+  document.querySelectorAll('.view-toggle [data-view]').forEach((btn) => {
     const active = btn.dataset.view === view;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
-  if (isStats) {
+  if (view === 'statistics' || view === 'subtitles') {
     requestAnimationFrame(resizeCharts);
   }
 }
@@ -1164,7 +1269,7 @@ function initReportViewToggle() {
   let initial = 'statistics';
   try {
     const saved = sessionStorage.getItem(REPORT_VIEW_KEY);
-    if (saved === 'data' || saved === 'statistics') initial = saved;
+    if (REPORT_VIEWS.includes(saved)) initial = saved;
   } catch (_) {
     /* ignore */
   }

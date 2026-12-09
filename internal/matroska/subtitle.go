@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/gtsteffaniak/go-media/internal/errs"
@@ -26,6 +27,29 @@ import (
 // (end equals start), exactly as ffmpeg writes it. Zlib and header-stripping
 // ContentEncodings are undone; other encodings are unsupported.
 func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, error) {
+	return extractSubtitleWebVTT(r, size, streamIndex, nil)
+}
+
+// ExtractSubtitleWindowWebVTT is ExtractSubtitleWebVTT limited to the cues
+// whose start lies in [startSec, startSec+durSec) on the container clock.
+// Cue times are relative to startSec and cue ends are not clipped. It seeks by
+// Cues (or Cluster headers) and stops reading past the window, so the cost does
+// not grow with the length of the file. A window with no cues returns "WEBVTT\n".
+func ExtractSubtitleWindowWebVTT(r io.ReaderAt, size int64, streamIndex int, startSec, durSec float64) (string, error) {
+	return extractSubtitleWebVTT(r, size, streamIndex, &subtitleWindow{startSec: startSec, durSec: durSec})
+}
+
+// subtitleWindow bounds an extraction. A nil *subtitleWindow means the whole track.
+type subtitleWindow struct {
+	startSec, durSec float64
+}
+
+// windowSlackMs is how far before the window the seek lands, and how
+// far past it the walk continues, in milliseconds. It covers blocks a muxer
+// stored in a neighbouring Cluster.
+const windowSlackMs = 1000
+
+func extractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int, win *subtitleWindow) (string, error) {
 	head, err := readHead(r, size)
 	if err != nil {
 		return "", err
@@ -61,10 +85,43 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 	var total int64
 	readOrder := 0
 	w := clusterWalker{r: r, segEnd: ix.segEnd, off: ix.firstCluster}
+	// The window on the container clock. go-ffmpeg reads it through a concat
+	// manifest that prints inpoint and outpoint with %.6f, and ffmpeg then
+	// compares exact stream timestamps with those microsecond bounds. Cue
+	// times are therefore compared unrounded (in nanoseconds) with bounds
+	// rounded to microseconds; only the written times are rounded to ms.
+	var winStartMs, winEndMs, stopTicks int64
+	var winStartNs, winEndNs float64
+	if win != nil {
+		winStartNs = math.Round(win.startSec*1e6) * 1e3
+		winEndNs = math.Round((win.startSec+win.durSec)*1e6) * 1e3
+		winStartMs = int64(math.Round(winStartNs / 1e6))
+		winEndMs = int64(math.Round(winEndNs / 1e6))
+		// Seek by the track that has Cues. Subtitle tracks rarely do, but
+		// Clusters hold every track, so the video track's Cue is as good.
+		seekTrack := target
+		for _, t := range ix.tracks {
+			if t.TrackType == 1 && t.TrackNumber != 0 {
+				seekTrack = t.TrackNumber
+				break
+			}
+		}
+		seekMs := max(0, winStartMs-windowSlackMs)
+		seekTicks := msToTicks(seekMs, uint64(scale))
+		off, err := seekStartCluster(r, ix, seekTrack, seekTicks, false)
+		if err != nil {
+			return "", err
+		}
+		w.off = off
+		stopTicks = msToTicks(winEndMs+windowSlackMs, uint64(scale))
+	}
 	for {
 		bi, err := w.next()
 		if err != nil {
 			// io.EOF or a corrupt tail: keep the cues read so far.
+			break
+		}
+		if win != nil && w.timecode > stopTicks {
 			break
 		}
 		if bi.track != target || bi.payloadLen <= 0 {
@@ -99,11 +156,19 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 			}
 			startMs := ticksToMs(start, scale)
 			durMs := rescaleRound(laceDur*scale, 1_000_000)
+			if win != nil {
+				if ns := float64(start * scale); ns < winStartNs || ns >= winEndNs {
+					continue
+				}
+			}
 			dialog, ok := kind.dialog(fb, readOrder, startMs, startMs+durMs)
 			if !ok {
 				continue
 			}
 			readOrder++
+			if win != nil {
+				startMs -= winStartMs
+			}
 			events = append(events, subtitle.Event{
 				Start:    startMs,
 				Duration: durMs,
@@ -112,6 +177,9 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 		}
 	}
 	if len(events) == 0 {
+		if win != nil {
+			return subtitle.WriteWebVTT("", nil), nil
+		}
 		return "", errs.Unsup("subtitle", "no subtitle blocks")
 	}
 	header := ""

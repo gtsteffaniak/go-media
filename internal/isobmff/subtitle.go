@@ -3,6 +3,7 @@ package isobmff
 import (
 	"encoding/binary"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/abema/go-mp4"
@@ -27,6 +28,54 @@ func subtitleStreams(r io.ReaderAt, size int64) ([]detect.Stream, error) {
 
 // ExtractSubtitleWebVTT returns WebVTT for an embedded MP4 subtitle track index.
 func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, error) {
+	return extractSubtitleWebVTT(r, size, streamIndex, nil)
+}
+
+// ExtractSubtitleWindowWebVTT is ExtractSubtitleWebVTT limited to the cues
+// whose start lies in [startSec, startSec+durSec). Cue times are relative to
+// startSec and ends are not clipped. Only samples inside the window are read.
+// stpp (TTML) tracks have no per-sample timing and return an unsupported error.
+// A window with no cues returns "WEBVTT\n".
+func ExtractSubtitleWindowWebVTT(r io.ReaderAt, size int64, streamIndex int, startSec, durSec float64) (string, error) {
+	// go-ffmpeg reads the window through a concat manifest whose inpoint and
+	// outpoint are printed with %.6f, and ffmpeg compares exact sample times
+	// with those microsecond bounds. Do the same: round the bounds to
+	// microseconds and compare unrounded sample times.
+	startUs := math.Round(startSec * 1e6)
+	endUs := math.Round((startSec + durSec) * 1e6)
+	return extractSubtitleWebVTT(r, size, streamIndex, &subtitleWindow{
+		startUs: startUs,
+		endUs:   endUs,
+		startMs: int64(math.Round(startUs / 1000)),
+	})
+}
+
+// subtitleWindow bounds a text-track extraction. A nil *subtitleWindow means
+// the whole track.
+type subtitleWindow struct {
+	startUs, endUs float64 // bounds in microseconds
+	startMs        int64   // startUs rounded to ms, the zero of written times
+}
+
+// keep reports whether a sample starting at ticks of the given timescale
+// belongs to the window. The comparison is exact (ticks/timescale seconds).
+func (w *subtitleWindow) keep(ticks, timescale int64) bool {
+	if w == nil {
+		return true
+	}
+	us := float64(ticks) * 1e6
+	return us >= w.startUs*float64(timescale) && us < w.endUs*float64(timescale)
+}
+
+// rel returns a cue start relative to the window.
+func (w *subtitleWindow) rel(startMs int64) int64 {
+	if w == nil {
+		return startMs
+	}
+	return startMs - w.startMs
+}
+
+func extractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int, win *subtitleWindow) (string, error) {
 	metas, err := listTrakMeta(r, size)
 	if err != nil {
 		return "", err
@@ -41,11 +90,14 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 	codec := subtitleCodecFromFourCC(meta.SampleFourCC)
 	switch codec {
 	case "wvtt":
-		return extractWVTT(r, size, streamIndex)
+		return extractWVTT(r, size, streamIndex, win)
 	case "stpp":
+		if win != nil {
+			return "", errs.Unsup("subtitle window", "stpp (TTML) has no per-sample timing")
+		}
 		return extractSTPP(r, size, streamIndex)
 	case "tx3g":
-		return extractTX3G(r, size, streamIndex)
+		return extractTX3G(r, size, streamIndex, win)
 	default:
 		return "", errs.Unsup("subtitle extract", codec)
 	}
@@ -58,7 +110,7 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 // duration (the edit list is not applied, as for tx3g), identifiers (iden) and
 // settings (sttg) are dropped, and the text goes through the same WebVTT
 // decoder and writer as sidecar .vtt files. vtte samples mark gaps.
-func extractWVTT(r io.ReaderAt, size int64, trackIndex int) (string, error) {
+func extractWVTT(r io.ReaderAt, size int64, trackIndex int, win *subtitleWindow) (string, error) {
 	refs, err := SampleRefs(r, size, trackIndex)
 	if err != nil {
 		return "", err
@@ -79,21 +131,27 @@ func extractWVTT(r io.ReaderAt, size int64, trackIndex int) (string, error) {
 		if ref.Size <= 0 {
 			continue
 		}
+		if !win.keep(start, tt.timescale) {
+			continue
+		}
+		startMs := rescaleRound(rescaleRound(start*1_000_000, tt.timescale), 1000)
 		payload, err := ioat.ReadAll(r, size, ref.Offset, ref.Size)
 		if err != nil {
 			return "", err
 		}
-		startMs := rescaleRound(rescaleRound(start*1_000_000, tt.timescale), 1000)
 		durMs := rescaleRound(delta*1000, tt.timescale)
 		for _, text := range wvttCueTexts(payload) {
 			events = append(events, subtitle.Event{
-				Start:    startMs,
+				Start:    win.rel(startMs),
 				Duration: durMs,
 				Dialog:   subtitle.DefaultDialog(len(events), subtitle.WebVTTToASS(text, startMs, startMs+durMs)),
 			})
 		}
 	}
 	if len(events) == 0 {
+		if win != nil {
+			return subtitle.WriteWebVTT("", nil), nil
+		}
 		return "", errs.Unsup("subtitle", "no wvtt samples")
 	}
 	return subtitle.WriteWebVTT("", events), nil
@@ -152,7 +210,7 @@ func extractSTPP(r io.ReaderAt, size int64, trackIndex int) (string, error) {
 // output: the CLI subtracts the start_time the empty edit creates. For a
 // non-zero media_time ffmpeg's mov demuxer re-bases the track on its first
 // kept sample, which go-media intentionally does not reproduce.
-func extractTX3G(r io.ReaderAt, size int64, trackIndex int) (string, error) {
+func extractTX3G(r io.ReaderAt, size int64, trackIndex int, win *subtitleWindow) (string, error) {
 	refs, err := SampleRefs(r, size, trackIndex)
 	if err != nil {
 		return "", err
@@ -174,6 +232,10 @@ func extractTX3G(r io.ReaderAt, size int64, trackIndex int) (string, error) {
 		if ref.Size <= 0 {
 			continue
 		}
+		if !win.keep(start, tt.timescale) {
+			continue
+		}
+		startMs := rescaleRound(rescaleRound(start*1_000_000, tt.timescale), 1000)
 		payload, err := ioat.ReadAll(r, size, ref.Offset, ref.Size)
 		if err != nil {
 			return "", err
@@ -183,12 +245,15 @@ func extractTX3G(r io.ReaderAt, size int64, trackIndex int) (string, error) {
 			continue
 		}
 		events = append(events, subtitle.Event{
-			Start:    rescaleRound(rescaleRound(start*1_000_000, tt.timescale), 1000),
+			Start:    win.rel(startMs),
 			Duration: rescaleRound(delta*1000, tt.timescale),
 			Dialog:   subtitle.DefaultDialog(len(events), text),
 		})
 	}
 	if len(events) == 0 {
+		if win != nil {
+			return subtitle.WriteWebVTT(dec.Header(), nil), nil
+		}
 		return "", errs.Unsup("subtitle", "no tx3g samples")
 	}
 	return subtitle.WriteWebVTT(dec.Header(), events), nil

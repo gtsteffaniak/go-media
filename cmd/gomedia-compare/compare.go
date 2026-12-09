@@ -48,6 +48,12 @@ func compareAsset(a Asset, thumbDir string) []CheckResult {
 	out = append(out, checkArtwork(a))
 	out = append(out, checkLyrics(a))
 	out = append(out, checkSubtitles(a))
+	// Subtitles and keyframes sections of the report: rows only for assets that have the data.
+	for _, check := range []func(Asset) (CheckResult, bool){checkSubtitleExtract, checkSubtitleWindow, checkKeyframes} {
+		if r, ok := check(a); ok {
+			out = append(out, r)
+		}
+	}
 	for _, preset := range thumbnailPresets {
 		out = append(out, checkThumbnailPreset(a, thumbDir, preset))
 	}

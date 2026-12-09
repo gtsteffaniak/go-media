@@ -23,7 +23,7 @@ make compare-gate
 
 - **Gate manifest:** `expectations.json` — each case's `expect` (`supported`, `typed_unsupported`, or `skipped`) must match the status in `report_site/data/report.json`. `make compare-gate` sets `COMPARE_GATE=1`; `COMPARE_GATE_TEST=1 go test ./test/compare/` runs the same gate through `go test`. Cases may set `"goarch": "arm64"` or `"amd64"` so timing expectations differ by platform (e.g. H.264 Baseline CAVLC).
 
-### Diff gate: tags, artwork, lyrics, subtitles
+### Diff gate: tags, artwork, lyrics, subtitles, keyframes
 
 Each asset also gets diff checks against ffprobe/ffmpeg output (`cmd/gomedia-compare/diffchecks.go`, `diffgate.go`):
 
@@ -33,6 +33,11 @@ Each asset also gets diff checks against ffprobe/ffmpeg output (`cmd/gomedia-com
 | `artwork` | `HasArtwork`, `EmbeddedArtwork` | ffprobe `attached_pic` stream | presence and decoded size |
 | `lyrics` | `LyricsFromReader`, `LyricsSidecar` | ffprobe `lyrics` tag; sibling `.lrc` file | lyrics text |
 | `subtitles` | `ListSubtitleTracks`, `ExtractEmbeddedSubtitle`, `ExternalSubtitleTracks` | ffprobe subtitle streams; ffmpeg WebVTT conversion | codec, language, WebVTT cue count; sidecar file set by base name |
+| `subtitle_extract` | `ExtractEmbeddedSubtitle`, `ExternalSubtitleTracks` + `SubtitleToWebVTT` | `ffmpeg -map 0:s:N -f webvtt` (sidecars: converted file) | full WebVTT text, byte for byte, every text track |
+| `subtitle_window` | `ExtractEmbeddedSubtitleWindow` | go-ffmpeg's `ExtractSubtitleWindow` command (ffconcat inpoint/outpoint, `-copyts`, WebVTT) | window WebVTT text, byte for byte, for windows starting on, inside and just before cues |
+| `keyframes` | `KeyframeTimes` | `ffprobe -select_streams v:0` key packets (`K` flag) | every go-media keyframe is a key packet within 1 ms; every key packet is listed |
+
+The last three have their own **Subtitles** and **Keyframes** tabs in the report site.
 
 Statuses: **supported** means no differences; **mismatch** lists the differences and fails the gate; **skipped** means the fixture has no such data (encoder and brand tags do not count for `tags`); **typed_unsupported** is for a go-media `ErrUnsupported` that the manifest expects. Cue counts are skipped when the pinned ffmpeg has no decoder for a track (for example TTML `stpp` in `mp4_embedded_subs`).
 

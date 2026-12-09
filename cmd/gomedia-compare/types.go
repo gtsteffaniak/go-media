@@ -17,14 +17,18 @@ const (
 type CheckName string
 
 const (
-	CheckDuration       CheckName = "duration"
-	CheckProbe          CheckName = "probe"
-	CheckTags           CheckName = "tags"
-	CheckArtwork        CheckName = "artwork"
-	CheckLyrics         CheckName = "lyrics"
-	CheckSubtitles      CheckName = "subtitles"
-	CheckThumbnailSmall CheckName = "thumbnail_small"
-	CheckThumbnailLarge CheckName = "thumbnail_large"
+	CheckDuration  CheckName = "duration"
+	CheckProbe     CheckName = "probe"
+	CheckTags      CheckName = "tags"
+	CheckArtwork   CheckName = "artwork"
+	CheckLyrics    CheckName = "lyrics"
+	CheckSubtitles CheckName = "subtitles"
+	// CheckSubtitleExtract and CheckSubtitleWindow feed the report's Subtitles section.
+	CheckSubtitleExtract CheckName = "subtitle_extract"
+	CheckSubtitleWindow  CheckName = "subtitle_window"
+	CheckKeyframes       CheckName = "keyframes"
+	CheckThumbnailSmall  CheckName = "thumbnail_small"
+	CheckThumbnailLarge  CheckName = "thumbnail_large"
 )
 
 // Asset describes one generated fixture file.
@@ -50,18 +54,21 @@ type CheckResult struct {
 	// TimingGateLimitPct is the allowed (go+write−ffmpeg)/ffmpeg fraction for this row (default 0.10).
 	TimingGateLimitPct float64 `json:"timingGateLimitPct,omitempty"`
 	// TimingGateRelaxed is true when this row uses an expectations.json timingGate relaxed case (e.g. MJPEG 20%).
-	TimingGateRelaxed     bool     `json:"timingGateRelaxed,omitempty"`
-	TimingGateRelaxReason string   `json:"timingGateRelaxReason,omitempty"`
-	Detail                string   `json:"detail,omitempty"`
-	DurationDelta         float64  `json:"durationDeltaSec,omitempty"`
-	FieldDiffs            []string `json:"fieldDiffs,omitempty"`
-	PSNR                  float64  `json:"psnr,omitempty"`
-	SSIM                  float64  `json:"ssim,omitempty"`
-	PSNRDecode            float64  `json:"psnrDecode,omitempty"`
-	SSIMDecode            float64  `json:"ssimDecode,omitempty"`
-	ThumbPreset           string   `json:"thumbPreset,omitempty"`
-	ThumbGoPath           string   `json:"thumbGoPath,omitempty"`
-	ThumbFFPath           string   `json:"thumbFFPath,omitempty"`
+	TimingGateRelaxed     bool   `json:"timingGateRelaxed,omitempty"`
+	TimingGateRelaxReason string `json:"timingGateRelaxReason,omitempty"`
+	Detail                string `json:"detail,omitempty"`
+	// Compared counts the items checked on both sides (see ComparedUnit): tracks, windows or keyframes.
+	Compared      int      `json:"compared,omitempty"`
+	ComparedUnit  string   `json:"comparedUnit,omitempty"`
+	DurationDelta float64  `json:"durationDeltaSec,omitempty"`
+	FieldDiffs    []string `json:"fieldDiffs,omitempty"`
+	PSNR          float64  `json:"psnr,omitempty"`
+	SSIM          float64  `json:"ssim,omitempty"`
+	PSNRDecode    float64  `json:"psnrDecode,omitempty"`
+	SSIMDecode    float64  `json:"ssimDecode,omitempty"`
+	ThumbPreset   string   `json:"thumbPreset,omitempty"`
+	ThumbGoPath   string   `json:"thumbGoPath,omitempty"`
+	ThumbFFPath   string   `json:"thumbFFPath,omitempty"`
 	// Previous-run regression (when a prior report.json existed).
 	PrevGoMediaMS    *float64 `json:"prevGoMediaMs,omitempty"`
 	PrevTimingDelta  *float64 `json:"prevTimingDeltaPct,omitempty"`

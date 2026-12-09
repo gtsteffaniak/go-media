@@ -17,6 +17,8 @@
       <h1>go-media vs ffmpeg / ffprobe</h1>
       <div class="view-toggle" role="tablist" aria-label="Report view">
         <button type="button" role="tab" class="is-active" data-view="statistics" aria-selected="true" id="tab-statistics">Statistics</button>
+        <button type="button" role="tab" data-view="subtitles" aria-selected="false" id="tab-subtitles">Subtitles</button>
+        <button type="button" role="tab" data-view="keyframes" aria-selected="false" id="tab-keyframes">Keyframes</button>
         <button type="button" role="tab" data-view="data" aria-selected="false" id="tab-data">Data</button>
       </div>
     </div>
@@ -85,6 +87,79 @@
     </section>
   </div>
 
+  <div id="view-subtitles" class="report-view hidden" role="tabpanel" aria-labelledby="tab-subtitles" hidden>
+    <section class="cards" id="subtitle-cards"></section>
+    <section id="subtitle-intro">
+      <h2>Subtitles</h2>
+      <p class="hint">
+        The <code>subtitles</code> check (Data tab) compares the track list, codec, language and cue count.
+        These two compare the WebVTT <strong>text</strong> byte for byte with ffmpeg 9.0.2:
+        <code>subtitle_extract</code> converts every embedded text track and sidecar file and must equal
+        <code>ffmpeg -map 0:s:N -f webvtt</code>; <code>subtitle_window</code> reads a time window with
+        <code>media.ExtractEmbeddedSubtitleWindow</code> and must equal go-ffmpeg's
+        <code>ExtractSubtitleWindow</code> (ffmpeg reading a concat inpoint/outpoint window), over windows that
+        start exactly on, inside and just before cues. Bitmap tracks and codecs ffmpeg cannot decode are listed
+        as not compared.
+      </p>
+    </section>
+    <section class="charts-row">
+      <div class="chart-box tall" id="subtitle-chart-box">
+        <h3>Time per subtitle operation</h3>
+        <p class="chart-caption">Total time for every comparison of an asset: go-media in-process vs one ffmpeg process per track or window (log scale).</p>
+        <div class="chart-wrap"><canvas id="chart-subtitles"></canvas></div>
+      </div>
+    </section>
+    <section id="subtitle-section">
+      <h2>Subtitle comparisons</h2>
+      <div class="table-scroll">
+        <table id="subtitle-table" class="sortable">
+          <thead>
+            <tr>
+              <th data-sort="assetId">Asset</th>
+              <th data-sort="check">Check</th>
+              <th data-sort="status">Status</th>
+              <th data-sort="compared">Compared</th>
+              <th data-sort="goMediaMs">go-media ms</th>
+              <th data-sort="ffmpegMs">ffmpeg ms</th>
+              <th data-sort="speedup">Faster by</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="view-keyframes" class="report-view hidden" role="tabpanel" aria-labelledby="tab-keyframes" hidden>
+    <section class="cards" id="keyframe-cards"></section>
+    <section id="keyframe-section">
+      <h2>Keyframe times vs ffprobe</h2>
+      <p class="hint">
+        <code>media.KeyframeTimes</code> reads the container index only (MP4 sample tables, Matroska Cues or Cluster headers).
+        It is compared with the key packets of <code>ffprobe -select_streams v:0 -show_entries packet=pts_time,flags</code>
+        within 1 ms. go-media must not list a keyframe ffprobe does not flag, and any keyframe it leaves out is reported.
+        Containers it does not read (AVI, MPEG-TS, fragmented MP4, …) return a typed <code>ErrUnsupported</code>.
+      </p>
+      <div class="table-scroll">
+        <table id="keyframe-table" class="sortable">
+          <thead>
+            <tr>
+              <th data-sort="assetId">Asset</th>
+              <th data-sort="status">Status</th>
+              <th data-sort="compared">Keyframes matched</th>
+              <th data-sort="goMediaMs">go-media ms</th>
+              <th data-sort="ffmpegMs">ffprobe ms</th>
+              <th data-sort="speedup">Faster by</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
   <div id="view-data" class="report-view hidden" role="tabpanel" aria-labelledby="tab-data" hidden>
     <section id="matrix-section">
       <h2>Capability matrix</h2>
@@ -102,6 +177,9 @@
               <th data-sort="artwork">Artwork</th>
               <th data-sort="lyrics">Lyrics</th>
               <th data-sort="subtitles">Subtitles</th>
+              <th data-sort="subtitle_extract">Sub text</th>
+              <th data-sort="subtitle_window">Sub window</th>
+              <th data-sort="keyframes">Keyframes</th>
               <th data-sort="thumbnail_small">Thumb S</th>
               <th data-sort="thumbnail_large">Thumb L</th>
             </tr>
