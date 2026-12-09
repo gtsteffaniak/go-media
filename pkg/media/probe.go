@@ -21,6 +21,11 @@ import (
 
 // Probe inspects a media file and returns duration, streams, tags, and subtitle track list.
 func Probe(r io.ReaderAt, size int64) (*ProbeInfo, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if size <= 0 {
 		return nil, ErrCorrupt
 	}
@@ -111,7 +116,7 @@ func probeOther(r io.ReaderAt, size int64, id format.ID, info *ProbeInfo) (*Prob
 		return info, nil
 	}
 
-	if dr, err := Duration(r, size); err == nil {
+	if dr, err := duration(r, size); err == nil {
 		info.Duration = dr.Duration
 		info.DurationSrc = dr.Source
 	}
@@ -146,7 +151,7 @@ func probeOther(r io.ReaderAt, size int64, id format.ID, info *ProbeInfo) (*Prob
 	if isMKV {
 		info.SubtitleTracks = subtitleTracksFromStreams(mkvStreams)
 	} else {
-		subs, _ := ListSubtitleTracks(r, size)
+		subs, _ := listSubtitleTracks(r, size)
 		info.SubtitleTracks = subs
 	}
 

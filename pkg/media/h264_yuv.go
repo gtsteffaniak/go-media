@@ -16,6 +16,11 @@ import (
 // bytes (for metrics). Samples are returned as coded, with no range or matrix
 // conversion. Open-GOP keyframes are accepted as in Thumbnail.
 func H264KeyframeYUV420(r io.ReaderAt, size int64, seekPercent float64, fast bool) (out []byte, w, h int, err error) {
+	release, err := acquireSlot(limitDecode, nil, r)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	defer release()
 	defer func() {
 		if p := recover(); p != nil {
 			out = nil
@@ -61,6 +66,11 @@ func H264KeyframeYUV420(r io.ReaderAt, size int64, seekPercent float64, fast boo
 // For Matroska it returns the keyframe block timestamp, which is the
 // presentation time (Matroska stores no decode times).
 func H264KeyframeTimeSec(r io.ReaderAt, size int64, seekPercent float64) (float64, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	if kf, ok, err := mkvH264Keyframe(r, size, seekPercent); ok || err != nil {
 		if err != nil {
 			return 0, mapErr(err)
