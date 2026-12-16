@@ -670,20 +670,22 @@ func scanKaraokeTail(buf string, from int) (int, uint32, bool) {
 	for i < len(buf) && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' || buf[i] == '\r' || buf[i] == '\v' || buf[i] == '\f') {
 		i++
 	}
+	neg := i < len(buf) && buf[i] == '-'
 	if i < len(buf) && (buf[i] == '+' || buf[i] == '-') {
 		i++
 	}
 	start := i
 	var d uint64
 	for i < len(buf) && buf[i] >= '0' && buf[i] <= '9' {
-		d = d*10 + uint64(buf[i]-'0')
-		if d > 1<<40 {
-			d = d%(1<<32) + 1<<32
-		}
+		d = (d*10 + uint64(buf[i]-'0')) & 0xffffffff
 		i++
 	}
 	if i == start || i >= len(buf) || (buf[i] != '\\' && buf[i] != '}') {
 		return 0, 0, false
 	}
-	return i, uint32(d), true
+	v := uint32(d)
+	if neg {
+		v = -v // %u of a negative value is its two's complement
+	}
+	return i, v, true
 }
