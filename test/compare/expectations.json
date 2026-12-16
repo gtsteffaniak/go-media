@@ -48,6 +48,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "asf_wmv3",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
+    },
+    {
       "assetId": "avi_h264",
       "check": "artwork",
       "expect": "skipped"
@@ -88,6 +93,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "avi_h264",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
+    },
+    {
       "assetId": "avi_mjpeg",
       "check": "artwork",
       "expect": "skipped"
@@ -128,6 +138,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "avi_mjpeg",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
+    },
+    {
       "assetId": "avi_mpeg4",
       "check": "artwork",
       "expect": "skipped"
@@ -166,6 +181,11 @@
       "assetId": "avi_mpeg4",
       "check": "thumbnail_small",
       "expect": "supported"
+    },
+    {
+      "assetId": "avi_mpeg4",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
     },
     {
       "assetId": "avif_bt709",
@@ -608,6 +628,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mjpeg_mp4",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mkv_av1",
       "check": "artwork",
       "expect": "skipped"
@@ -648,6 +673,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mkv_av1",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mkv_h264",
       "check": "artwork",
       "expect": "skipped"
@@ -688,6 +718,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mkv_h264",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mkv_hevc",
       "check": "artwork",
       "expect": "skipped"
@@ -725,6 +760,11 @@
     {
       "assetId": "mkv_hevc",
       "check": "thumbnail_small",
+      "expect": "supported"
+    },
+    {
+      "assetId": "mkv_hevc",
+      "check": "keyframes",
       "expect": "supported"
     },
     {
@@ -878,6 +918,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mkv_vp8",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mov_h264",
       "check": "artwork",
       "expect": "skipped"
@@ -918,6 +963,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mov_h264",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mp3_cbr",
       "check": "artwork",
       "expect": "skipped"
@@ -1038,6 +1088,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mp4_av1",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mp4_av1_bt709_full",
       "check": "artwork",
       "expect": "skipped"
@@ -1075,6 +1130,11 @@
     {
       "assetId": "mp4_av1_bt709_full",
       "check": "thumbnail_small",
+      "expect": "supported"
+    },
+    {
+      "assetId": "mp4_av1_bt709_full",
+      "check": "keyframes",
       "expect": "supported"
     },
     {
@@ -1170,6 +1230,11 @@
     {
       "assetId": "mp4_h264",
       "check": "thumbnail_small",
+      "expect": "supported"
+    },
+    {
+      "assetId": "mp4_h264",
+      "check": "keyframes",
       "expect": "supported"
     },
     {
@@ -1227,6 +1292,11 @@
       "goarch": "amd64"
     },
     {
+      "assetId": "mp4_h264_baseline_1080",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mp4_h264_high_1080",
       "check": "artwork",
       "expect": "skipped"
@@ -1267,6 +1337,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mp4_h264_high_1080",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mp4_h264_main_1080",
       "check": "artwork",
       "expect": "skipped"
@@ -1307,6 +1382,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mp4_h264_main_1080",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "mp4_hevc",
       "check": "artwork",
       "expect": "skipped"
@@ -1344,6 +1424,11 @@
     {
       "assetId": "mp4_hevc",
       "check": "thumbnail_small",
+      "expect": "supported"
+    },
+    {
+      "assetId": "mp4_hevc",
+      "check": "keyframes",
       "expect": "supported"
     },
     {
@@ -1492,6 +1577,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "mpegts_h264",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
+    },
+    {
       "assetId": "mpegts_mpeg2",
       "check": "artwork",
       "expect": "skipped"
@@ -1530,6 +1620,11 @@
       "assetId": "mpegts_mpeg2",
       "check": "thumbnail_small",
       "expect": "supported"
+    },
+    {
+      "assetId": "mpegts_mpeg2",
+      "check": "keyframes",
+      "expect": "typed_unsupported"
     },
     {
       "assetId": "ogg_vorbis",
@@ -1732,6 +1827,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "webm_av1",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "webm_vp8",
       "check": "artwork",
       "expect": "skipped"
@@ -1772,6 +1872,11 @@
       "expect": "supported"
     },
     {
+      "assetId": "webm_vp8",
+      "check": "keyframes",
+      "expect": "supported"
+    },
+    {
       "assetId": "webm_vp9",
       "check": "artwork",
       "expect": "skipped"
@@ -1809,6 +1914,11 @@
     {
       "assetId": "webm_vp9",
       "check": "thumbnail_small",
+      "expect": "supported"
+    },
+    {
+      "assetId": "webm_vp9",
+      "check": "keyframes",
       "expect": "supported"
     }
   ]

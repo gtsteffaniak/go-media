@@ -206,6 +206,8 @@ func loadAssetManifest(assetsDir string) ([]Asset, error) {
 			filepath.Join(assetsDir, "video/sample.en.ass"),
 		}},
 		{"mp4_embedded_subs", "video/mp4_embedded_subs.mp4", "video", "MP4 embedded subs", nil},
+		{"mkv_subtitles_timeline", "video/mkv_subtitles_timeline.mkv", "video", "MKV with SRT, ASS and WebVTT tracks, several cues each", nil},
+		{"mp4_subtitles_timeline", "video/mp4_subtitles_timeline.mp4", "video", "MP4 with an mov_text (tx3g) track, several cues", nil},
 	}
 	var assets []Asset
 	for _, row := range ids {

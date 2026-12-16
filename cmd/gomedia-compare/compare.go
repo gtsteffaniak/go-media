@@ -49,8 +49,12 @@ func compareAsset(a Asset, thumbDir string) []CheckResult {
 	out = append(out, checkLyrics(a))
 	out = append(out, checkSubtitles(a))
 	// Subtitles and keyframes sections of the report: rows only for assets that have the data.
-	for _, check := range []func(Asset) (CheckResult, bool){checkSubtitleExtract, checkSubtitleWindow, checkKeyframes} {
-		if r, ok := check(a); ok {
+	// One metadata probe serves all three section checks.
+	ff, ffErr := probeFFprobe(a.Path)
+	for _, check := range []func(Asset, FFProbeResult, error) (CheckResult, bool){
+		checkSubtitleExtract, checkSubtitleWindow, checkKeyframes,
+	} {
+		if r, ok := check(a, ff, ffErr); ok {
 			out = append(out, r)
 		}
 	}

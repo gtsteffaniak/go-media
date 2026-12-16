@@ -57,8 +57,10 @@ type CheckResult struct {
 	TimingGateRelaxed     bool   `json:"timingGateRelaxed,omitempty"`
 	TimingGateRelaxReason string `json:"timingGateRelaxReason,omitempty"`
 	Detail                string `json:"detail,omitempty"`
-	// Compared counts the items checked on both sides (see ComparedUnit): tracks, windows or keyframes.
-	Compared      int      `json:"compared,omitempty"`
+	// Compared counts the matched items (see ComparedUnit): tracks, windows or
+	// keyframes. It is a pointer so a comparison that ran and matched nothing
+	// reports 0, while a check that did not compare leaves it absent.
+	Compared      *int     `json:"compared,omitempty"`
 	ComparedUnit  string   `json:"comparedUnit,omitempty"`
 	DurationDelta float64  `json:"durationDeltaSec,omitempty"`
 	FieldDiffs    []string `json:"fieldDiffs,omitempty"`

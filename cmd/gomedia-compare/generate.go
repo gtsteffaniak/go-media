@@ -297,11 +297,13 @@ func generateAssets(seedPath, outDir string) ([]Asset, error) {
 	}
 	mkvTL := filepath.Join(outDir, "video/mkv_subtitles_timeline.mkv")
 	if needsBuild(mkvTL) {
-		if err := runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-			"-i", seedPath, "-i", tlSRT, "-i", tlASS, "-i", tlVTT,
-			"-map", "0:v:0", "-map", "1:s", "-map", "2:s", "-map", "3:s",
-			"-c:v", "copy", "-c:s:0", "srt", "-c:s:1", "ass", "-c:s:2", "webvtt",
-			mkvTL); err != nil {
+		if err := buildFF(mkvTL, func(out string) error {
+			return runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+				"-i", seedPath, "-i", tlSRT, "-i", tlASS, "-i", tlVTT,
+				"-map", "0:v:0", "-map", "1:s", "-map", "2:s", "-map", "3:s",
+				"-c:v", "copy", "-c:s:0", "srt", "-c:s:1", "ass", "-c:s:2", "webvtt",
+				out)
+		}); err != nil {
 			return nil, fmt.Errorf("mkv_subtitles_timeline: %w", err)
 		}
 	}
@@ -311,10 +313,12 @@ func generateAssets(seedPath, outDir string) ([]Asset, error) {
 	})
 	mp4TL := filepath.Join(outDir, "video/mp4_subtitles_timeline.mp4")
 	if needsBuild(mp4TL) {
-		if err := runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-			"-i", seedPath, "-i", tlSRTNoOverlap,
-			"-map", "0:v:0", "-map", "1:s", "-c:v", "copy", "-c:s", "mov_text",
-			mp4TL); err != nil {
+		if err := buildFF(mp4TL, func(out string) error {
+			return runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+				"-i", seedPath, "-i", tlSRTNoOverlap,
+				"-map", "0:v:0", "-map", "1:s", "-c:v", "copy", "-c:s", "mov_text",
+				out)
+		}); err != nil {
 			return nil, fmt.Errorf("mp4_subtitles_timeline: %w", err)
 		}
 	}
@@ -412,7 +416,7 @@ func writeTimelineSubtitles(srt, srtSeq, ass, vtt string) error {
 		if !needsBuild(f.path) {
 			continue
 		}
-		if err := os.WriteFile(f.path, []byte(f.body), 0o644); err != nil {
+		if err := writeFileAtomic(f.path, []byte(f.body)); err != nil {
 			return err
 		}
 	}
@@ -476,6 +480,52 @@ func needsBuild(path string) bool {
 	}
 	_, err := os.Stat(path)
 	return err != nil
+}
+
+// tempOutput returns a temporary path in the directory of final that keeps
+// final's extension, so ffmpeg still picks the right muxer, plus a function
+// that moves it to final. The caller removes the temporary path on failure.
+func tempOutput(final string) (string, func() error, error) {
+	ext := filepath.Ext(final)
+	tmp, err := os.CreateTemp(filepath.Dir(final), strings.TrimSuffix(filepath.Base(final), ext)+".partial-*"+ext)
+	if err != nil {
+		return "", nil, err
+	}
+	name := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return "", nil, err
+	}
+	return name, func() error { return os.Rename(name, final) }, nil
+}
+
+// buildFF runs an ffmpeg build into a temporary file and renames it to path
+// only when the build succeeds, so an interrupted or failed run never leaves a
+// partial file that needsBuild would reuse.
+func buildFF(path string, build func(out string) error) error {
+	tmp, commit, err := tempOutput(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if err := build(tmp); err != nil {
+		return err
+	}
+	return commit()
+}
+
+// writeFileAtomic writes data to a temporary file and renames it to path, so a
+// partial write is never reused as a finished fixture.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, commit, err := tempOutput(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return commit()
 }
 
 // runFF executes ffmpeg with the given arguments.

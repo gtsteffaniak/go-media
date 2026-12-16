@@ -207,8 +207,8 @@ func TestSubtitleWindowBounded(t *testing.T) {
 }
 
 // TestSubtitleWindowBlockInEarlierCluster covers a muxer that stores a cue in
-// a Cluster that starts before the cue's time (negative relative timecode):
-// the seek lands one second early and still finds it.
+// a Cluster that starts before the cue's time (positive relative timecode):
+// the seek lands early enough and still finds it.
 func TestSubtitleWindowBlockInEarlierCluster(t *testing.T) {
 	data := buildMKV(t, mkvSpec{
 		clusters: 30, clusterMs: 1000, cues: true,
@@ -221,6 +221,47 @@ func TestSubtitleWindowBlockInEarlierCluster(t *testing.T) {
 	want := "WEBVTT\n\n00:00.200 --> 00:01.200\nearly stored\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// TestSubtitleWindowLargeRelativeTimecode covers block relative timecodes far
+// beyond one second, up to the signed 16-bit range: a cue stored in a Cluster
+// well before its time (large positive relative timecode) must survive the
+// seek, and a cue stored in a Cluster well after its time (large negative
+// relative timecode) must survive the stop bound.
+func TestSubtitleWindowLargeRelativeTimecode(t *testing.T) {
+	for _, cues := range []bool{true, false} {
+		for _, tc := range []struct {
+			name              string
+			start, clusterMs  int64
+			start64, duration float64
+		}{
+			{"stored 2.4 s earlier", 20400, 18000, 20.2, 2},
+			{"stored 32 s earlier", 40000, 8000, 39.5, 2},
+			{"stored 3.6 s later", 20400, 24000, 20.2, 2},
+			{"stored 32 s later", 10000, 42000, 9.5, 2},
+		} {
+			t.Run(fmt.Sprintf("%s/cues=%v", tc.name, cues), func(t *testing.T) {
+				data := buildMKV(t, mkvSpec{
+					clusters: 60, clusterMs: 1000, cues: cues,
+					subs: []testCue{{start: tc.start, dur: 1000, text: "displaced", clusterOverrideMs: tc.clusterMs}},
+				})
+				got, err := ExtractSubtitleWindowWebVTT(bytes.NewReader(data), int64(len(data)), 1, tc.start64, tc.duration)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rel := tc.start - int64(math.Round(tc.start64*1000))
+				want := fmt.Sprintf("WEBVTT\n\n%s --> %s\ndisplaced\n", vttT(rel), vttT(rel+1000))
+				if got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				// The whole track holds the cue too.
+				full, err := ExtractSubtitleWebVTT(bytes.NewReader(data), int64(len(data)), 1)
+				if err != nil || !strings.Contains(full, "displaced") {
+					t.Fatalf("full track %q, err %v", full, err)
+				}
+			})
+		}
 	}
 }
 

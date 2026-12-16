@@ -298,8 +298,22 @@ function statusRank(st) {
   return order[st] ?? 0;
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function makeSortable(table, getRows, renderBody) {
   const thead = table.querySelector('thead');
+  // Header labels become buttons so sorting works from the keyboard; the
+  // delegated click handler below also receives native button activation.
+  thead.querySelectorAll('th[data-sort]').forEach((th) => {
+    if (th.querySelector('button.sort-button')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sort-button';
+    while (th.firstChild) button.appendChild(th.firstChild);
+    th.appendChild(button);
+  });
   let sortKey = 'assetId';
   let sortDir = 1;
   thead.addEventListener('click', (e) => {
@@ -917,14 +931,14 @@ function renderSectionTable(tableId, rows, withCheckColumn) {
     });
     const tbody = table.querySelector('tbody');
     tbody.innerHTML = sorted.map((r) => `<tr>
-        <td>${r.assetId}</td>
-        ${withCheckColumn ? `<td>${r.check}</td>` : ''}
+        <td>${escapeHtml(r.assetId)}</td>
+        ${withCheckColumn ? `<td>${escapeHtml(r.check)}</td>` : ''}
         <td class="status-${r.status}">${r.status}</td>
         <td>${r.compared != null ? `${r.compared} ${r.comparedUnit || ''}` : '—'}</td>
         <td>${r.goMediaMs ? r.goMediaMs.toFixed(2) : '—'}</td>
         <td>${r.ffmpegMs ? r.ffmpegMs.toFixed(1) : '—'}</td>
         <td>${fasterByLabel(r)}</td>
-        <td class="detail-cell">${r.detail || (r.fieldDiffs || []).join('; ')}</td>
+        <td class="detail-cell">${escapeHtml(r.detail || (r.fieldDiffs || []).join('; '))}</td>
       </tr>`).join('');
   };
   makeSortable(table, () => rows, render)();

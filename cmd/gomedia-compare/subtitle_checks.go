@@ -54,16 +54,31 @@ type subtitlePair struct {
 // textSubtitlePairs pairs go-media's embedded tracks with ffprobe's subtitle
 // streams in order, drops bitmap tracks and codecs ffmpeg has no decoder for,
 // and returns ffmpeg's full-track WebVTT with the time it took.
-func textSubtitlePairs(a Asset, f *fileAt, ff FFProbeResult) (pairs []subtitlePair, ffMS float64, skipped []string, err error) {
+//
+// unmatched lists embedded tracks that have no comparison partner: go-media
+// and ffprobe list a different number of subtitle tracks, so some track on
+// either side is never compared. Callers report them as differences.
+func textSubtitlePairs(a Asset, f *fileAt, ff FFProbeResult) (pairs []subtitlePair, ffMS float64, skipped, unmatched []string, err error) {
 	var ffSubs []FFProbeStream
 	for _, s := range ff.Streams {
 		if s.CodecType == "subtitle" {
 			ffSubs = append(ffSubs, s)
 		}
 	}
+	if len(ffSubs) == 0 {
+		return nil, 0, nil, nil, nil
+	}
 	tracks, listErr := media.ListSubtitleTracks(f, f.Size())
-	if listErr != nil || len(ffSubs) == 0 {
-		return nil, 0, nil, nil
+	if listErr != nil {
+		// ffprobe lists subtitle streams, so a listing failure is a difference,
+		// not an asset without subtitles. An unsupported error keeps its status.
+		if errors.Is(listErr, media.ErrUnsupported) {
+			return nil, 0, nil, nil, listErr
+		}
+		return nil, 0, nil, []string{fmt.Sprintf("go-media lists no subtitle tracks (%v), ffprobe lists %d", listErr, len(ffSubs))}, nil
+	}
+	if len(tracks) != len(ffSubs) {
+		unmatched = append(unmatched, fmt.Sprintf("embedded track count: go-media=%d ffprobe=%d", len(tracks), len(ffSubs)))
 	}
 	for i := 0; i < len(tracks) && i < len(ffSubs); i++ {
 		codec := normalizeSubtitleCodec(ffSubs[i].CodecName)
@@ -79,12 +94,12 @@ func textSubtitlePairs(a Asset, f *fileAt, ff FFProbeResult) (pairs []subtitlePa
 				skipped = append(skipped, fmt.Sprintf("track %d %s has no ffmpeg decoder", i, codec))
 				continue
 			}
-			return nil, 0, nil, fmt.Errorf("track %d: %w", i, ffErr)
+			return nil, 0, nil, nil, fmt.Errorf("track %d: %w", i, ffErr)
 		}
 		ffMS += elapsed
 		pairs = append(pairs, subtitlePair{goTrack: tracks[i], ffIndex: ffSubs[i].Index, ffOrd: i, ffVTT: vtt})
 	}
-	return pairs, ffMS, skipped, nil
+	return pairs, ffMS, skipped, unmatched, nil
 }
 
 // firstDifference describes where two texts first differ.
@@ -105,9 +120,8 @@ func firstDifference(got, want string) string {
 
 // checkSubtitleExtract compares the WebVTT bytes of every embedded text track
 // and sidecar file with ffmpeg's.
-func checkSubtitleExtract(a Asset) (CheckResult, bool) {
+func checkSubtitleExtract(a Asset, ff FFProbeResult, err error) (CheckResult, bool) {
 	res := CheckResult{AssetID: a.ID, Check: CheckSubtitleExtract}
-	ff, err := probeFFprobe(a.Path)
 	if err != nil {
 		res.Status = StatusError
 		res.Detail = err.Error()
@@ -122,13 +136,14 @@ func checkSubtitleExtract(a Asset) (CheckResult, bool) {
 		res.Detail = err.Error()
 		return res, true
 	}
-	pairs, ffMS, skipped, err := textSubtitlePairs(a, f, ff)
+	pairs, ffMS, skipped, unmatched, err := textSubtitlePairs(a, f, ff)
 	if err != nil {
-		res.Status = StatusError
+		res.Status = classifyGoErr(err)
+		res.goErr = err
 		res.Detail = err.Error()
 		return res, true
 	}
-	var diffs []string
+	diffs := append([]string{}, unmatched...)
 	var typedUnsupported, matched int
 	for _, p := range pairs {
 		start := time.Now()
@@ -145,7 +160,6 @@ func checkSubtitleExtract(a Asset) (CheckResult, bool) {
 			diffs = append(diffs, fmt.Sprintf("track %d (%s): %s", p.ffOrd, p.goTrack.Codec, firstDifference(got, p.ffVTT)))
 		default:
 			matched++
-			res.Compared++
 		}
 	}
 	res.FFmpegMS = ffMS
@@ -158,7 +172,18 @@ func checkSubtitleExtract(a Asset) (CheckResult, bool) {
 		names = append(names, e.Name())
 	}
 	if fixtureHasSubtitleSidecars(a) {
-		for _, tr := range media.ExternalSubtitleTracks(a.Path, names) {
+		sidecars := media.ExternalSubtitleTracks(a.Path, names)
+		listed := map[string]bool{}
+		for _, tr := range sidecars {
+			listed[tr.Name] = true
+		}
+		// Every declared sidecar must be listed, as the legacy subtitles check requires.
+		for _, sc := range a.Sidecars {
+			if name := filepath.Base(sc); subtitleSidecarExts[strings.ToLower(filepath.Ext(name))] && !listed[name] {
+				diffs = append(diffs, fmt.Sprintf("sidecar %s: expected but go-media did not list it", name))
+			}
+		}
+		for _, tr := range sidecars {
 			path := filepath.Join(dir, tr.Name)
 			start := time.Now()
 			got, gErr := media.SubtitleToWebVTT(path)
@@ -175,11 +200,13 @@ func checkSubtitleExtract(a Asset) (CheckResult, bool) {
 				diffs = append(diffs, fmt.Sprintf("sidecar %s: %s", tr.Name, firstDifference(got, want)))
 			default:
 				matched++
-				res.Compared++
 			}
 		}
 	}
 	res.ComparedUnit = "tracks"
+	// The row exists because the asset has subtitles, so report the matched
+	// count even when it is 0.
+	res.Compared = &matched
 	res.FieldDiffs = diffs
 	switch {
 	case len(diffs) > 0:
@@ -190,6 +217,11 @@ func checkSubtitleExtract(a Asset) (CheckResult, bool) {
 	case matched == 0:
 		res.Status = StatusSkipped
 		res.Detail = "nothing both sides can convert: " + strings.Join(skipped, "; ")
+	case typedUnsupported > 0:
+		// ffmpeg converted these tracks, so go-media rejecting some of them is a
+		// difference; the matches must not hide it.
+		res.Status = StatusMismatch
+		res.Detail = fmt.Sprintf("%d matched, but go-media returned unsupported for %d tracks ffmpeg converted: %v", matched, typedUnsupported, res.goErr)
 	default:
 		res.Status = StatusSupported
 		res.Detail = fmt.Sprintf("%d text tracks and sidecars are byte-identical to ffmpeg's WebVTT", matched)
@@ -300,9 +332,8 @@ func subtitleWindows(starts []float64) [][2]float64 {
 
 // checkSubtitleWindow compares media.ExtractEmbeddedSubtitleWindow with
 // go-ffmpeg's concat-window ffmpeg command on every embedded text track.
-func checkSubtitleWindow(a Asset) (CheckResult, bool) {
+func checkSubtitleWindow(a Asset, ff FFProbeResult, err error) (CheckResult, bool) {
 	res := CheckResult{AssetID: a.ID, Check: CheckSubtitleWindow}
-	ff, err := probeFFprobe(a.Path)
 	if err != nil {
 		res.Status = StatusError
 		res.Detail = err.Error()
@@ -323,14 +354,15 @@ func checkSubtitleWindow(a Asset) (CheckResult, bool) {
 		res.Detail = err.Error()
 		return res, true
 	}
-	pairs, _, skipped, err := textSubtitlePairs(a, f, ff)
+	pairs, _, skipped, unmatched, err := textSubtitlePairs(a, f, ff)
 	if err != nil {
-		res.Status = StatusError
+		res.Status = classifyGoErr(err)
+		res.goErr = err
 		res.Detail = err.Error()
 		return res, true
 	}
-	var diffs []string
-	var typedUnsupported int
+	diffs := append([]string{}, unmatched...)
+	var typedUnsupported, matched int
 	for _, p := range pairs {
 		for _, w := range subtitleWindows(webVTTCueStartsSec(p.ffVTT)) {
 			start := time.Now()
@@ -353,24 +385,30 @@ func checkSubtitleWindow(a Asset) (CheckResult, bool) {
 			case got != want:
 				diffs = append(diffs, fmt.Sprintf("track %d window %.3f+%.3f: %s", p.ffOrd, w[0], w[1], firstDifference(got, want)))
 			default:
-				res.Compared++
+				matched++
 			}
 		}
 	}
 	res.ComparedUnit = "windows"
+	res.Compared = &matched
 	res.FieldDiffs = diffs
 	switch {
 	case len(diffs) > 0:
 		res.Status = StatusMismatch
 		res.Detail = strings.Join(diffs, "; ")
-	case res.Compared == 0 && typedUnsupported > 0:
+	case matched == 0 && typedUnsupported > 0:
 		res.Status = StatusTypedUnsupported
-	case res.Compared == 0:
+	case matched == 0:
 		res.Status = StatusSkipped
 		res.Detail = "no text track both sides can read: " + strings.Join(skipped, "; ")
+	case typedUnsupported > 0:
+		// ffmpeg produced these windows, so go-media rejecting some of them is a
+		// difference; the matching windows must not hide it.
+		res.Status = StatusMismatch
+		res.Detail = fmt.Sprintf("%d matched, but go-media returned unsupported for %d windows ffmpeg produced: %v", matched, typedUnsupported, res.goErr)
 	default:
 		res.Status = StatusSupported
-		res.Detail = fmt.Sprintf("%d windows match go-ffmpeg's concat-window extraction", res.Compared)
+		res.Detail = fmt.Sprintf("%d windows match go-ffmpeg's concat-window extraction", matched)
 		if len(skipped) > 0 {
 			res.Detail += " (not compared: " + strings.Join(skipped, "; ") + ")"
 		}

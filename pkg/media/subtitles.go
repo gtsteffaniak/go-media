@@ -92,9 +92,15 @@ func ExtractEmbeddedSubtitle(r io.ReaderAt, size int64, streamIndex int) (string
 // cues returns "WEBVTT\n".
 //
 // It matches go-ffmpeg's ExtractSubtitleWindow, which runs ffmpeg over a
-// concat inpoint/outpoint window, but only reads the Cluster headers or sample
-// table it needs plus the cues in range, so its cost does not grow with the
-// length of the file.
+// concat inpoint/outpoint window. For Matroska/WebM it reads the Cluster
+// headers up to the window (Cues are not used, because a Cue points at a
+// Cluster by a block time, while blocks can sit up to 32768 ticks away from
+// their Cluster's Timecode) plus the Clusters around the window, so the media
+// it reads does not grow with the length of the file, though the Cluster
+// header walk grows with the window's position. For MP4 only the subtitle
+// payload reads are limited to the cues in range: building the sample
+// references and expanding the stts table still process every sample, so
+// metadata work and allocation can grow with the total sample count.
 //
 // start and duration must be finite, duration must be positive and
 // streamIndex non-negative; otherwise a plain error is returned. Unsupported containers and codecs

@@ -33,7 +33,7 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 // ExtractSubtitleWindowWebVTT is ExtractSubtitleWebVTT limited to the cues
 // whose start lies in [startSec, startSec+durSec) on the container clock.
 // Cue times are relative to startSec and cue ends are not clipped. It seeks by
-// Cues (or Cluster headers) and stops reading past the window, so the cost does
+// Cluster Timecodes and stops reading past the window, so the cost does
 // not grow with the length of the file. A window with no cues returns "WEBVTT\n".
 func ExtractSubtitleWindowWebVTT(r io.ReaderAt, size int64, streamIndex int, startSec, durSec float64) (string, error) {
 	return extractSubtitleWebVTT(r, size, streamIndex, &subtitleWindow{startSec: startSec, durSec: durSec})
@@ -44,10 +44,51 @@ type subtitleWindow struct {
 	startSec, durSec float64
 }
 
-// windowSlackMs is how far before the window the seek lands, and how
-// far past it the walk continues, in milliseconds. It covers blocks a muxer
-// stored in a neighbouring Cluster.
-const windowSlackMs = 1000
+// maxBlockRelTicks is the largest distance, in timecode ticks, between a
+// Cluster's Timecode and a block stored in it: the block's relative timecode
+// is a signed 16-bit integer, so it ranges from -32768 to 32767 ticks.
+const maxBlockRelTicks = 1 << 15
+
+// windowSeekCluster returns the Cluster a window starting at seekTicks must be
+// read from: the last Cluster whose Timecode is at most seekTicks, found by
+// walking the Cluster headers from the first one. Cues are not used, because a
+// CueTime is a block time and the Cluster it points at can start up to
+// maxBlockRelTicks after it, which would skip Clusters in between.
+// Unknown-size Clusters cannot be skipped by size; the walk then starts at the
+// last Cluster it could reach, which only reads more.
+func windowSeekCluster(r io.ReaderAt, ix *segmentIndex, seekTicks int64) (int64, error) {
+	if ix.firstCluster < 0 {
+		return 0, errs.Unsup("matroska", "no clusters")
+	}
+	best := ix.firstCluster
+	off := ix.firstCluster
+	for off < ix.segEnd {
+		id, hdrLen, dataSize, err := readElementHeader(r, off, ix.segEnd)
+		if err != nil {
+			break
+		}
+		if id != idCluster {
+			if dataSize < 0 {
+				break
+			}
+			off += hdrLen + dataSize
+			continue
+		}
+		if dataSize < 0 {
+			break
+		}
+		_, end, tc, err := clusterHeader(r, off, ix.segEnd)
+		if err != nil {
+			break
+		}
+		if tc > seekTicks {
+			break
+		}
+		best = off
+		off = end
+	}
+	return best, nil
+}
 
 func extractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int, win *subtitleWindow) (string, error) {
 	head, err := readHead(r, size)
@@ -90,30 +131,26 @@ func extractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int, win *subt
 	// compares exact stream timestamps with those microsecond bounds. Cue
 	// times are therefore compared unrounded (in nanoseconds) with bounds
 	// rounded to microseconds; only the written times are rounded to ms.
-	var winStartMs, winEndMs, stopTicks int64
+	var winStartMs, stopTicks int64
 	var winStartNs, winEndNs float64
 	if win != nil {
 		winStartNs = math.Round(win.startSec*1e6) * 1e3
 		winEndNs = math.Round((win.startSec+win.durSec)*1e6) * 1e3
 		winStartMs = int64(math.Round(winStartNs / 1e6))
-		winEndMs = int64(math.Round(winEndNs / 1e6))
-		// Seek by the track that has Cues. Subtitle tracks rarely do, but
-		// Clusters hold every track, so the video track's Cue is as good.
-		seekTrack := target
-		for _, t := range ix.tracks {
-			if t.TrackType == 1 && t.TrackNumber != 0 {
-				seekTrack = t.TrackNumber
-				break
-			}
-		}
-		seekMs := max(0, winStartMs-windowSlackMs)
-		seekTicks := msToTicks(seekMs, uint64(scale))
-		off, err := seekStartCluster(r, ix, seekTrack, seekTicks, false)
+		// Seek and stop bounds are in ticks and cover the full signed 16-bit
+		// relative timecode, so a cue inside the window is read wherever its
+		// Cluster is. The earliest Cluster that can hold a cue at the window
+		// start has Timecode >= start - 32767 ticks, so the walk starts at the
+		// last Cluster with Timecode <= floor(start) - 32768 ticks, and ends at
+		// the first Cluster with Timecode > ceil(end) + 32768 ticks.
+		scale64 := uint64(scale)
+		seekTicks := int64(math.Floor(winStartNs/float64(scale64))) - maxBlockRelTicks
+		off, err := windowSeekCluster(r, ix, seekTicks)
 		if err != nil {
 			return "", err
 		}
 		w.off = off
-		stopTicks = msToTicks(winEndMs+windowSlackMs, uint64(scale))
+		stopTicks = int64(math.Ceil(winEndNs/float64(scale64))) + maxBlockRelTicks
 	}
 	for {
 		bi, err := w.next()

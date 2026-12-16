@@ -17,6 +17,29 @@ import (
 
 // ffmpegWindow reproduces go-ffmpeg's ExtractSubtitleWindow: ffmpeg reads the
 // file through a concat inpoint/outpoint window and writes WebVTT.
+// ffmpegNoWindowReference reports whether err is ffmpeg's concat demuxer
+// refusing an inpoint on a file whose duration it cannot determine
+// ("Operation not permitted" while opening the manifest). go-ffmpeg's
+// ExtractSubtitleWindow fails the same way on such files, so there is no live
+// window reference; the window is then derived from ffmpeg's whole-track
+// WebVTT instead. Any other reference failure is a test failure.
+func ffmpegNoWindowReference(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "Operation not permitted")
+}
+
+// ffmpegFullWebVTT converts the first stream of path to WebVTT with ffmpeg.
+func ffmpegFullWebVTT(t *testing.T, ff, path string) (string, error) {
+	t.Helper()
+	var stderr bytes.Buffer
+	cmd := exec.Command(ff, "-hide_banner", "-nostdin", "-v", "error", "-i", path, "-map", "0:0", "-f", "webvtt", "-")
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("ffmpeg: %v: %s", err, stderr.String())
+	}
+	return string(out), nil
+}
+
 func ffmpegWindow(t *testing.T, ff, path string, stream int, start, duration float64) (string, error) {
 	t.Helper()
 	manifest := filepath.Join(t.TempDir(), "window.ffconcat")
@@ -83,7 +106,7 @@ func TestExtractEmbeddedSubtitleWindowMatchesGoFFmpeg(t *testing.T) {
 		t.Run(fmt.Sprintf("%v+%v", w[0], w[1]), func(t *testing.T) {
 			want, err := ffmpegWindow(t, ff, path, 2, w[0], w[1])
 			if err != nil {
-				t.Skipf("reference failed: %v", err)
+				t.Fatalf("reference failed: %v", err)
 			}
 			got, err := media.ExtractEmbeddedSubtitleWindow(f, st.Size(), 2, w[0], w[1])
 			if err != nil {
@@ -133,8 +156,17 @@ func TestExtractEmbeddedSubtitleWindowMatchesFFmpegFixtures(t *testing.T) {
 				for _, d := range []float64{0.5, 2, 6} {
 					start := float64(s) / 1000
 					want, err := ffmpegWindow(t, ff, mustAbs(t, fixture), 0, start, d)
-					if err != nil {
-						t.Skipf("reference failed: %v", err)
+					if ffmpegNoWindowReference(err) {
+						// ffmpeg cannot run the concat inpoint window on this file, so derive
+						// the window from its own whole-track WebVTT.
+						ref, rerr := ffmpegFullWebVTT(t, ff, mustAbs(t, fixture))
+						if rerr != nil {
+							t.Fatalf("whole-track reference failed: %v", rerr)
+						}
+						startMs := int64(math.Round(start * 1000))
+						want = ffmpegtest.VTTWindow(t, ref, startMs, startMs+int64(math.Round(d*1000)))
+					} else if err != nil {
+						t.Fatalf("reference failed: %v", err)
 					}
 					got, err := media.ExtractEmbeddedSubtitleWindow(f, st.Size(), 0, start, d)
 					if err != nil {

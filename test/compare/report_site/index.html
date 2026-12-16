@@ -118,7 +118,7 @@
               <th data-sort="assetId">Asset</th>
               <th data-sort="check">Check</th>
               <th data-sort="status">Status</th>
-              <th data-sort="compared">Compared</th>
+              <th data-sort="compared">Matched</th>
               <th data-sort="goMediaMs">go-media ms</th>
               <th data-sort="ffmpegMs">ffmpeg ms</th>
               <th data-sort="speedup">Faster by</th>
@@ -137,7 +137,7 @@
       <h2>Keyframe times vs ffprobe</h2>
       <p class="hint">
         <code>media.KeyframeTimes</code> reads the container index only (MP4 sample tables, Matroska Cues or Cluster headers).
-        It is compared with the key packets of <code>ffprobe -select_streams v:0 -show_entries packet=pts_time,flags</code>
+        It is compared with the key packets of <code>ffprobe -select_streams &lt;index&gt; -show_entries packet=pts_time,flags</code> of the first video stream that is not an attached picture
         within 1 ms. go-media must not list a keyframe ffprobe does not flag, and any keyframe it leaves out is reported.
         Containers it does not read (AVI, MPEG-TS, fragmented MP4, …) return a typed <code>ErrUnsupported</code>.
       </p>

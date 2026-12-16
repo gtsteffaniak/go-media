@@ -12,17 +12,18 @@ import (
 	"github.com/gtsteffaniak/go-media/pkg/media"
 )
 
-// ffprobeKeyframeTimes lists the pts_time of the key packets of the first video
-// stream: `ffprobe -select_streams v:0 -show_entries packet=pts_time,flags`
+// ffprobeKeyframeTimes lists the pts_time of the key packets of the video
+// stream with absolute index streamIndex:
+// `ffprobe -select_streams <streamIndex> -show_entries packet=pts_time,flags`
 // filtered to packets whose flags contain K. Times are ascending, without
 // duplicates, and without negative values (what media.KeyframeTimes documents
 // as its counterpart).
-func ffprobeKeyframeTimes(path string) ([]float64, error) {
+func ffprobeKeyframeTimes(path string, streamIndex int) ([]float64, error) {
 	ffprobe, err := lookFFprobe()
 	if err != nil {
 		return nil, err
 	}
-	out, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+	out, err := exec.Command(ffprobe, "-v", "error", "-select_streams", strconv.Itoa(streamIndex),
 		"-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", path).Output()
 	if err != nil {
 		return nil, fmt.Errorf("ffprobe packets: %w", err)
@@ -89,26 +90,38 @@ func absf(v float64) float64 {
 	return v
 }
 
+// isNoKeyframesErr reports whether err is media.KeyframeTimes saying the video
+// track has no keyframe at a nonnegative time, rather than an unsupported
+// container or feature.
+func isNoKeyframesErr(err error) bool {
+	var u *media.UnsupportedError
+	return errors.As(err, &u) && u.Op == "keyframe times" && u.Reason == "no keyframes"
+}
+
 // checkKeyframes compares media.KeyframeTimes with ffprobe's key packets for
 // every asset that has a video stream.
-func checkKeyframes(a Asset) (CheckResult, bool) {
+func checkKeyframes(a Asset, ff FFProbeResult, err error) (CheckResult, bool) {
 	res := CheckResult{AssetID: a.ID, Check: CheckKeyframes, ComparedUnit: "keyframes"}
 	if isStillImageAsset(a.ID) {
 		return res, false
 	}
-	ff, err := probeFFprobe(a.Path)
 	if err != nil {
 		res.Status = StatusError
 		res.Detail = err.Error()
 		return res, true
 	}
-	hasVideo := false
+	// The reference is the first video stream that is not an attached
+	// picture, by absolute stream index. ffprobe's v:0 can be cover art
+	// (an MP4 covr item that sits before the video trak in moov), while
+	// go-media reads the first real video trak.
+	videoIndex := -1
 	for _, s := range ff.Streams {
 		if s.CodecType == "video" && s.AttachedPic == 0 {
-			hasVideo = true
+			videoIndex = s.Index
+			break
 		}
 	}
-	if !hasVideo {
+	if videoIndex < 0 {
 		return res, false
 	}
 	f, err := openAsset(a)
@@ -120,26 +133,37 @@ func checkKeyframes(a Asset) (CheckResult, bool) {
 	start := time.Now()
 	got, gErr := media.KeyframeTimes(f, f.Size())
 	res.GoMediaMS = msSince(start)
-	if gErr != nil {
-		res.goErr = gErr
-		res.Detail = gErr.Error()
-		if errors.Is(gErr, media.ErrUnsupported) {
-			res.Status = StatusTypedUnsupported
-		} else {
-			res.Status = StatusError
-		}
-		return res, true
-	}
 	start = time.Now()
-	want, err := ffprobeKeyframeTimes(a.Path)
+	want, err := ffprobeKeyframeTimes(a.Path, videoIndex)
 	res.FFmpegMS = msSince(start)
 	if err != nil {
 		res.Status = StatusError
 		res.Detail = err.Error()
 		return res, true
 	}
+	if gErr != nil {
+		res.goErr = gErr
+		res.Detail = gErr.Error()
+		switch {
+		case !errors.Is(gErr, media.ErrUnsupported):
+			res.Status = StatusError
+		case isNoKeyframesErr(gErr) && len(want) == 0:
+			// A supported container whose video track has no keyframe at a
+			// nonnegative time, and ffprobe flags none either.
+			res.Status = StatusSkipped
+			res.Detail = gErr.Error() + "; ffprobe reports no key packets"
+		case isNoKeyframesErr(gErr):
+			// go-media found no keyframes but ffprobe flags some.
+			res.Status = StatusMismatch
+			res.Detail = fmt.Sprintf("%v, but ffprobe flags %d key packets (first at %.3fs)", gErr, len(want), want[0])
+			res.FieldDiffs = []string{res.Detail}
+		default:
+			res.Status = StatusTypedUnsupported
+		}
+		return res, true
+	}
 	diffs, matched := diffKeyframeTimes(got, want)
-	res.Compared = matched
+	res.Compared = &matched
 	res.FieldDiffs = diffs
 	if len(diffs) > 0 {
 		res.Status = StatusMismatch

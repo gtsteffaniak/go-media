@@ -124,7 +124,9 @@ func enrichResults(flat []CheckResult, prev *FullReport) {
 				v := *pr.TimingDeltaPct
 				r.PrevTimingDelta = &v
 			}
-			reg := timingComparable(*r) && r.GoMediaMS > prevMS*1.15 && r.GoMediaMS-prevMS > 1
+			// Section checks (Subtitles, Keyframes) are left out of the headline
+			// timing regression count, as they are from the latency averages.
+			reg := timingComparable(*r) && !sectionCheck(r.Check) && r.GoMediaMS > prevMS*1.15 && r.GoMediaMS-prevMS > 1
 			r.TimingRegression = &reg
 			if reg {
 				timingRegressions++
