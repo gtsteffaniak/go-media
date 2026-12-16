@@ -127,6 +127,12 @@ func ExtractEmbeddedSubtitleWindow(r io.ReaderAt, size int64, streamIndex int, s
 		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
 		return "", errors.New("invalid subtitle interval")
 	}
+	// Subtitle reads share the probe limiter with ExtractEmbeddedSubtitle.
+	release, slotErr := acquireSlot(limitProbe, nil, r)
+	if slotErr != nil {
+		return "", slotErr
+	}
+	defer release()
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return "", mapErr(err)
