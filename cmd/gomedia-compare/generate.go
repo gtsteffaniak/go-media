@@ -285,6 +285,48 @@ func generateAssets(seedPath, outDir string) ([]Asset, error) {
 	os.Remove(mp4Mov)
 	os.Remove(mp4TTML)
 
+	// Subtitle timelines for the report's Subtitles section: several cues spread over the
+	// 10 s clip (markup, an overlap, short and long cues) so windows and tracks are not
+	// trivially one cue.
+	tlSRT := filepath.Join(outDir, "subtitles/timeline.srt")
+	tlSRTNoOverlap := filepath.Join(outDir, "subtitles/timeline_seq.srt")
+	tlASS := filepath.Join(outDir, "subtitles/timeline.ass")
+	tlVTT := filepath.Join(outDir, "subtitles/timeline.vtt")
+	if err := writeTimelineSubtitles(tlSRT, tlSRTNoOverlap, tlASS, tlVTT); err != nil {
+		return nil, err
+	}
+	mkvTL := filepath.Join(outDir, "video/mkv_subtitles_timeline.mkv")
+	if needsBuild(mkvTL) {
+		if err := buildFF(mkvTL, func(out string) error {
+			return runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+				"-i", seedPath, "-i", tlSRT, "-i", tlASS, "-i", tlVTT,
+				"-map", "0:v:0", "-map", "1:s", "-map", "2:s", "-map", "3:s",
+				"-c:v", "copy", "-c:s:0", "srt", "-c:s:1", "ass", "-c:s:2", "webvtt",
+				out)
+		}); err != nil {
+			return nil, fmt.Errorf("mkv_subtitles_timeline: %w", err)
+		}
+	}
+	assets = append(assets, Asset{
+		ID: "mkv_subtitles_timeline", Path: mkvTL, Category: "video",
+		Description: "MKV with SRT, ASS and WebVTT tracks, several cues each",
+	})
+	mp4TL := filepath.Join(outDir, "video/mp4_subtitles_timeline.mp4")
+	if needsBuild(mp4TL) {
+		if err := buildFF(mp4TL, func(out string) error {
+			return runFF(ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+				"-i", seedPath, "-i", tlSRTNoOverlap,
+				"-map", "0:v:0", "-map", "1:s", "-c:v", "copy", "-c:s", "mov_text",
+				out)
+		}); err != nil {
+			return nil, fmt.Errorf("mp4_subtitles_timeline: %w", err)
+		}
+	}
+	assets = append(assets, Asset{
+		ID: "mp4_subtitles_timeline", Path: mp4TL, Category: "video",
+		Description: "MP4 with an mov_text (tx3g) track, several cues",
+	})
+
 	// Lyrics sidecar for FLAC
 	flacPath := filepath.Join(outDir, "audio/flac_tags.flac")
 	flacLyrics := strings.TrimSuffix(flacPath, filepath.Ext(flacPath)) + ".lrc"
@@ -335,6 +377,46 @@ func writeSampleSubtitles(srt, vtt, ass string) error {
 			continue
 		}
 		if err := os.WriteFile(f.path, []byte(f.body), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeTimelineSubtitles creates multi-cue subtitle fixtures spanning the 10 s seed clip.
+func writeTimelineSubtitles(srt, srtSeq, ass, vtt string) error {
+	srtBody := "1\n00:00:00,500 --> 00:00:02,000\nOpening line\n\n" +
+		"2\n00:00:02,000 --> 00:00:03,500\n<i>Italic</i> and <b>bold</b>\n\n" +
+		"3\n00:00:03,000 --> 00:00:05,000\nOverlaps the cue before\nsecond line\n\n" +
+		"4\n00:00:05,250 --> 00:00:05,750\nShort\n\n" +
+		"5\n00:00:06,000 --> 00:00:08,500\nCommas, colons: and an &amp; sign\n\n" +
+		"6\n00:00:08,750 --> 00:00:09,900\nLast cue\n"
+	srtSeqBody := "1\n00:00:00,500 --> 00:00:02,000\nOpening line\n\n" +
+		"2\n00:00:02,000 --> 00:00:03,000\n<i>Italic</i> and <b>bold</b>\n\n" +
+		"3\n00:00:03,250 --> 00:00:05,000\nTwo lines\nsecond line\n\n" +
+		"4\n00:00:05,250 --> 00:00:05,750\nShort\n\n" +
+		"5\n00:00:06,000 --> 00:00:08,500\nCommas, colons: and a sign\n\n" +
+		"6\n00:00:08,750 --> 00:00:09,900\nLast cue\n"
+	assBody := "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
+		"Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1\n" +
+		"Style: Bold,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1\n\n" +
+		"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+		"Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,Plain ASS line\n" +
+		"Dialogue: 0,0:00:02.50,0:00:04.00,Bold,,0,0,0,,Bold style {\\i1}then italic{\\i0}\n" +
+		"Dialogue: 0,0:00:04.50,0:00:06.00,Default,,0,0,0,,Line one\\Nline two\n" +
+		"Dialogue: 0,0:00:07.00,0:00:09.00,Default,,0,0,0,,{\\b1}Closing{\\b0} line\n"
+	vttBody := "WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nFirst <i>cue</i>\n\n" +
+		"intro\n00:00:03.000 --> 00:00:04.500 align:start\nSecond cue\nwith two lines\n\n" +
+		"00:00:05.000 --> 00:00:05.500\nThird\n\n" +
+		"00:00:07.250 --> 00:00:09.750\n<b>Fourth</b> cue\n"
+	if err := os.MkdirAll(filepath.Dir(srt), 0o755); err != nil {
+		return err
+	}
+	for _, f := range []struct{ path, body string }{{srt, srtBody}, {srtSeq, srtSeqBody}, {ass, assBody}, {vtt, vttBody}} {
+		if !needsBuild(f.path) {
+			continue
+		}
+		if err := writeFileAtomic(f.path, []byte(f.body)); err != nil {
 			return err
 		}
 	}
@@ -398,6 +480,52 @@ func needsBuild(path string) bool {
 	}
 	_, err := os.Stat(path)
 	return err != nil
+}
+
+// tempOutput returns a temporary path in the directory of final that keeps
+// final's extension, so ffmpeg still picks the right muxer, plus a function
+// that moves it to final. The caller removes the temporary path on failure.
+func tempOutput(final string) (string, func() error, error) {
+	ext := filepath.Ext(final)
+	tmp, err := os.CreateTemp(filepath.Dir(final), strings.TrimSuffix(filepath.Base(final), ext)+".partial-*"+ext)
+	if err != nil {
+		return "", nil, err
+	}
+	name := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return "", nil, err
+	}
+	return name, func() error { return os.Rename(name, final) }, nil
+}
+
+// buildFF runs an ffmpeg build into a temporary file and renames it to path
+// only when the build succeeds, so an interrupted or failed run never leaves a
+// partial file that needsBuild would reuse.
+func buildFF(path string, build func(out string) error) error {
+	tmp, commit, err := tempOutput(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if err := build(tmp); err != nil {
+		return err
+	}
+	return commit()
+}
+
+// writeFileAtomic writes data to a temporary file and renames it to path, so a
+// partial write is never reused as a finished fixture.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, commit, err := tempOutput(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return commit()
 }
 
 // runFF executes ffmpeg with the given arguments.

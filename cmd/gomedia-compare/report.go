@@ -66,6 +66,16 @@ func timingComparable(r CheckResult) bool {
 	}
 }
 
+// sectionCheck is true for the checks that have their own report section
+// (Subtitles, Keyframes). They are not part of the headline latency averages.
+func sectionCheck(c CheckName) bool {
+	switch c {
+	case CheckSubtitleExtract, CheckSubtitleWindow, CheckKeyframes:
+		return true
+	}
+	return false
+}
+
 func timingGateRow(r CheckResult) bool {
 	if r.Check != CheckThumbnailSmall && r.Check != CheckThumbnailLarge {
 		return false
@@ -114,7 +124,9 @@ func enrichResults(flat []CheckResult, prev *FullReport) {
 				v := *pr.TimingDeltaPct
 				r.PrevTimingDelta = &v
 			}
-			reg := timingComparable(*r) && r.GoMediaMS > prevMS*1.15 && r.GoMediaMS-prevMS > 1
+			// Section checks (Subtitles, Keyframes) are left out of the headline
+			// timing regression count, as they are from the latency averages.
+			reg := timingComparable(*r) && !sectionCheck(r.Check) && r.GoMediaMS > prevMS*1.15 && r.GoMediaMS-prevMS > 1
 			r.TimingRegression = &reg
 			if reg {
 				timingRegressions++
@@ -179,7 +191,8 @@ func buildSummary(assets []Asset, nested [][]CheckResult) ReportSummary {
 	}
 	checkNames := []CheckName{
 		CheckDuration, CheckProbe, CheckTags, CheckArtwork,
-		CheckLyrics, CheckSubtitles, CheckThumbnailSmall, CheckThumbnailLarge,
+		CheckLyrics, CheckSubtitles, CheckSubtitleExtract, CheckSubtitleWindow, CheckKeyframes,
+		CheckThumbnailSmall, CheckThumbnailLarge,
 	}
 	byCheckStatus := map[CheckName]map[CapabilityStatus]int{}
 	for _, c := range checkNames {
@@ -199,7 +212,7 @@ func buildSummary(assets []Asset, nested [][]CheckResult) ReportSummary {
 				s.ByCheck[string(r.Check)]++
 			}
 			byCheckStatus[r.Check][r.Status]++
-			if timingComparable(r) && r.FFmpegMS > 0 {
+			if timingComparable(r) && r.FFmpegMS > 0 && !sectionCheck(r.Check) {
 				ffmpegActions++
 				goMs := r.GoMediaMS
 				if r.GoMediaWriteMS > 0 {

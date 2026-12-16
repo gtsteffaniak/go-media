@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/gtsteffaniak/go-media/internal/errs"
@@ -26,6 +27,31 @@ import (
 // (end equals start), exactly as ffmpeg writes it. Zlib and header-stripping
 // ContentEncodings are undone; other encodings are unsupported.
 func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, error) {
+	return extractSubtitleWebVTT(r, size, streamIndex, nil)
+}
+
+// ExtractSubtitleWindowWebVTT is ExtractSubtitleWebVTT limited to the cues
+// whose start lies in [startSec, startSec+durSec) on the container clock.
+// Cue times are relative to startSec and cue ends are not clipped. It reads
+// from the first Cluster, because a laced block's later laces can start
+// arbitrarily after the block and so sit in a much earlier Cluster than the
+// window, and stops reading past the window, so the Clusters after the window
+// are not read. A window with no cues returns "WEBVTT\n".
+func ExtractSubtitleWindowWebVTT(r io.ReaderAt, size int64, streamIndex int, startSec, durSec float64) (string, error) {
+	return extractSubtitleWebVTT(r, size, streamIndex, &subtitleWindow{startSec: startSec, durSec: durSec})
+}
+
+// subtitleWindow bounds an extraction. A nil *subtitleWindow means the whole track.
+type subtitleWindow struct {
+	startSec, durSec float64
+}
+
+// maxBlockRelTicks is the largest distance, in timecode ticks, between a
+// Cluster's Timecode and a block stored in it: the block's relative timecode
+// is a signed 16-bit integer, so it ranges from -32768 to 32767 ticks.
+const maxBlockRelTicks = 1 << 15
+
+func extractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int, win *subtitleWindow) (string, error) {
 	head, err := readHead(r, size)
 	if err != nil {
 		return "", err
@@ -61,10 +87,36 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 	var total int64
 	readOrder := 0
 	w := clusterWalker{r: r, segEnd: ix.segEnd, off: ix.firstCluster}
+	// The window on the container clock. go-ffmpeg reads it through a concat
+	// manifest that prints inpoint and outpoint with %.6f, and ffmpeg then
+	// compares exact stream timestamps with those microsecond bounds. Cue
+	// times are therefore compared unrounded (in nanoseconds) with bounds
+	// rounded to microseconds; only the written times are rounded to ms.
+	var winStartMs, stopTicks int64
+	var winStartNs, winEndNs float64
+	if win != nil {
+		winStartNs = math.Round(win.startSec*1e6) * 1e3
+		winEndNs = math.Round((win.startSec+win.durSec)*1e6) * 1e3
+		winStartMs = int64(math.Round(winStartNs / 1e6))
+		// No seek: the walk starts at the first Cluster. A block's relative
+		// timecode is bounded (signed 16-bit), but a laced block's later laces
+		// start block time + BlockDuration share, and BlockDuration is
+		// unbounded, so a lace inside the window can sit in a Cluster stored
+		// arbitrarily earlier. Only reading from the start finds it. The stop
+		// bound covers the full signed 16-bit relative timecode: the walk ends
+		// at the first Cluster with Timecode > ceil(end) + 32768 ticks. A later
+		// lace is never earlier than its block, so lacing cannot push a cue
+		// into a Cluster past that bound.
+		scale64 := uint64(scale)
+		stopTicks = int64(math.Ceil(winEndNs/float64(scale64))) + maxBlockRelTicks
+	}
 	for {
 		bi, err := w.next()
 		if err != nil {
 			// io.EOF or a corrupt tail: keep the cues read so far.
+			break
+		}
+		if win != nil && w.timecode > stopTicks {
 			break
 		}
 		if bi.track != target || bi.payloadLen <= 0 {
@@ -99,11 +151,19 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 			}
 			startMs := ticksToMs(start, scale)
 			durMs := rescaleRound(laceDur*scale, 1_000_000)
+			if win != nil {
+				if ns := float64(start * scale); ns < winStartNs || ns >= winEndNs {
+					continue
+				}
+			}
 			dialog, ok := kind.dialog(fb, readOrder, startMs, startMs+durMs)
 			if !ok {
 				continue
 			}
 			readOrder++
+			if win != nil {
+				startMs -= winStartMs
+			}
 			events = append(events, subtitle.Event{
 				Start:    startMs,
 				Duration: durMs,
@@ -112,6 +172,9 @@ func ExtractSubtitleWebVTT(r io.ReaderAt, size int64, streamIndex int) (string, 
 		}
 	}
 	if len(events) == 0 {
+		if win != nil {
+			return subtitle.WriteWebVTT("", nil), nil
+		}
 		return "", errs.Unsup("subtitle", "no subtitle blocks")
 	}
 	header := ""

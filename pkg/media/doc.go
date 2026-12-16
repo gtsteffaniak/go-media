@@ -35,6 +35,8 @@
 // tags and zero- or negative-duration ASS events. Matroska S_TEXT/WEBVTT and MP4 wvtt, which ffmpeg cannot
 // read, go through the same encoder. Bitmap formats (PGS, VobSub, DVB),
 // HDMV TEXTST and ARIB captions return ErrUnsupported naming the format.
+// ExtractEmbeddedSubtitleWindow returns the cues of a time window and matches
+// go-ffmpeg's ExtractSubtitleWindow.
 //
 // Intentional differences: a malformed D_WEBVTT block drops only that cue
 // (ffmpeg loses the rest of its cluster), unterminated laces do not run into

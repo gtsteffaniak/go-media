@@ -54,6 +54,11 @@ func MatroskaCodecName(id string) string {
 	if strings.HasPrefix(id, "A_DTS") {
 		return "dts"
 	}
+	// WebM publishes D_WEBVTT/SUBTITLES, CAPTIONS, DESCRIPTIONS and METADATA;
+	// ffprobe names every one of them webvtt.
+	if strings.HasPrefix(id, "D_WEBVTT") {
+		return "webvtt"
+	}
 	return id
 }
 

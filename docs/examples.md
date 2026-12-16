@@ -464,6 +464,25 @@ func embeddedSubs(f io.ReaderAt, size int64) (map[string]string, error) {
 }
 ```
 
+### Read only the cues in a time window
+
+`ExtractEmbeddedSubtitleWindow` returns the cues that start in
+`[start, start+duration)` seconds, with times relative to `start` and cue ends
+left as they are. It seeks by Cues or Cluster headers (MKV/WebM) or the sample
+table (MP4 tx3g/wvtt), so a window of a multi-GB file does not read the whole
+subtitle track. It matches go-ffmpeg's `ExtractSubtitleWindow`, so the
+`ErrUnsupported` case can fall back to it.
+
+```go
+func window(f io.ReaderAt, size int64, track int, from float64) (string, error) {
+	vtt, err := media.ExtractEmbeddedSubtitleWindow(f, size, track, from, 12)
+	if errors.Is(err, media.ErrUnsupported) {
+		return "", err // bitmap, stpp (TTML) or an unsupported container: use ffmpeg
+	}
+	return vtt, err // cue at 5 s in a window from 4.25 s is written at 00:00.750
+}
+```
+
 ### Find sidecar subtitles next to a video
 
 ```go
