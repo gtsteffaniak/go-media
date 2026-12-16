@@ -42,8 +42,9 @@ jobs:
           go-version: stable
           check-latest: true
           cache: true
+      # Every test job installs the pinned ffmpeg: tests that compare with
+      # ffmpeg/ffprobe fail, rather than skip, when it is missing.
       - name: Install static ffmpeg
-        if: matrix.os == 'ubuntu-latest'
         run: FFMPEG_FORCE_INSTALL=1 bash scripts/install-ffmpeg.sh
       - name: Generate fixtures
         if: matrix.os == 'ubuntu-latest' && matrix.profile == 'production'

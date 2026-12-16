@@ -16,7 +16,7 @@ import (
 func TestMP4FirstKeyframeMatchesFFmpeg(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	path := filepath.Join("..", "..", "test", "compare", "harness", ".assets", "video", "mp4_h264.mp4")
 	f, err := os.Open(path)

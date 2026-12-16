@@ -119,10 +119,10 @@ func TestReadTrakMetaUndecodableSampleEntry(t *testing.T) {
 }
 
 // TestOpenFileMetaFFmpegSampleEntries probes real ffmpeg output: a ProRes (apch)
-// MOV and a Dolby Vision tagged (dvh1) HEVC MP4. Skipped without ffmpeg.
+// MOV and a Dolby Vision tagged (dvh1) HEVC MP4. Fails without ffmpeg.
 func TestOpenFileMetaFFmpegSampleEntries(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	clip := filepath.Join("..", "..", "test", "data", "reference_1080_10s.mp4")
 	cases := []struct {
@@ -141,10 +141,10 @@ func TestOpenFileMetaFFmpegSampleEntries(t *testing.T) {
 				"-frames:v", "2", "-vf", "scale=320:180"}, tc.args...)
 			args = append(args, "-an", path)
 			if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
-				t.Skip("ffmpeg cannot encode this fixture: ", string(out))
+				t.Fatalf("ffmpeg cannot encode fixture %s: %v: %s", tc.name, err, out)
 			}
 			if _, err := os.Stat(path); err != nil {
-				t.Skip(err)
+				t.Fatalf("ffmpeg wrote no fixture %s: %v", path, err)
 			}
 			meta, err := OpenFileMeta(openFixture(t, path), fileSize(t, path))
 			require.NoError(t, err)

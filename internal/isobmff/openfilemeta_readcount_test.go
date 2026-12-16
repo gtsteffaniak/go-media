@@ -76,7 +76,7 @@ func hevcProbeFixture(t *testing.T) string {
 		"-i", clip, "-t", "1", "-vf", "scale=320:180", "-c:v", "libx265", "-tag:v", "hvc1",
 		"-pix_fmt", "yuv420p", "-an", path).CombinedOutput()
 	if err != nil {
-		t.Skip("ffmpeg libx265: ", string(out))
+		t.Fatalf("ffmpeg libx265 failed to build the HEVC fixture: %v: %s", err, out)
 	}
 	return path
 }
@@ -90,7 +90,7 @@ func h264ProbeFixture(t *testing.T) string {
 		"-i", clip, "-t", "1", "-vf", "scale=320:180", "-c:v", "libx264", "-pix_fmt", "yuv420p",
 		"-profile:v", "baseline", "-an", path).CombinedOutput()
 	if err != nil {
-		t.Skip("ffmpeg h264: ", string(out))
+		t.Fatalf("ffmpeg libx264 failed to build the H.264 fixture: %v: %s", err, out)
 	}
 	return path
 }

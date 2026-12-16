@@ -29,7 +29,7 @@ func (c *countingReaderAt) ReadAt(p []byte, off int64) (int, error) {
 func TestFragmentedSeekScaling(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	dir := t.TempDir()
 	reads := map[string]int64{}
@@ -38,7 +38,7 @@ func TestFragmentedSeekScaling(t *testing.T) {
 			src := filepath.Join(dir, fmt.Sprintf("%d.mp4", d))
 			if out, err := exec.Command(ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=s=160x90:r=10:d=%d", d),
 				"-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-movflags", flags, src).CombinedOutput(); err != nil {
-				t.Skipf("encode: %v %s", err, out)
+				t.Fatalf("ffmpeg failed to encode %s: %v %s", src, err, out)
 			}
 			data, _ := os.ReadFile(src)
 			c := &countingReaderAt{r: bytes.NewReader(data)}

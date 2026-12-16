@@ -62,7 +62,7 @@ func TestReferenceWMV3Demux(t *testing.T) {
 func TestReferenceWMV3MatchesFFmpeg(t *testing.T) {
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	want, err := exec.Command(ff, "-v", "error", "-i", referenceWMV3, "-vf", `select=gte(t\,2.06)`,
 		"-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-").Output()

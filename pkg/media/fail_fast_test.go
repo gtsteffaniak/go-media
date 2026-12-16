@@ -32,11 +32,11 @@ func (c *countingReaderAt) ReadAt(p []byte, off int64) (int, error) {
 }
 
 // makeFixture encodes a short clip with ffmpeg into a temp file and returns its
-// path. The test is skipped when ffmpeg is not installed.
+// path. The test fails when ffmpeg is not installed.
 func makeFixture(t *testing.T, name string, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required to build fixture %s but is not on PATH: %v", name, err)
 	}
 	path := filepath.Join(t.TempDir(), name)
 	full := append([]string{"-v", "error", "-y"}, args...)

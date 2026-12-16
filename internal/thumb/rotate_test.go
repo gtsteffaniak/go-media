@@ -36,7 +36,7 @@ func meanAbsDiff(a, b image.Image) float64 {
 func TestRotatedMP4MatchesFFmpegAutorotate(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	base := filepath.Join("..", "..", "testdata", "testsrc_96x64.mp4")
 	for _, rot := range []int{0, 90, -90, 180} {

@@ -82,7 +82,7 @@ func TestKeyframeTimesUnsupported(t *testing.T) {
 // packets. It covers B-frames with and without edit lists, mid-GOP cuts,
 // leading empty edits, trimmed edits, negative ctts, a 90 kHz timescale,
 // NTSC rates, Matroska with and without Cues, and a shifted start time.
-// Cases whose encoder is missing are skipped.
+// A case whose encoder fails is a test failure.
 func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 	if testing.Short() {
 		t.Skip("encodes test files with ffmpeg")
@@ -90,7 +90,7 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 	ff, err1 := exec.LookPath("ffmpeg")
 	fp, err2 := exec.LookPath("ffprobe")
 	if err1 != nil || err2 != nil {
-		t.Skip("ffmpeg/ffprobe not on PATH")
+		t.Fatalf("ffmpeg and ffprobe are required but not both on PATH: ffmpeg: %v, ffprobe: %v", err1, err2)
 	}
 	dir := t.TempDir()
 	src := []string{"-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "12"}
@@ -122,7 +122,7 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 		{"bf.mkv", cat(src, x264, []string{p("bf.mkv")})},
 		{"off.mkv", cat(src, x264, []string{"-output_ts_offset", "10", p("off.mkv")})},
 		{"ntsc.mp4", []string{"-f", "lavfi", "-i", "testsrc2=size=160x90:rate=24000/1001", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "3", "-g", "24", p("ntsc.mp4")}},
-		{"vp9.webm", cat(src, []string{"-c:v", "libvpx-vp9", "-deadline", "realtime", "-g", "60", "-c:a", "libopus", p("vp9.webm")})},
+		{"vp9.webm", cat(src, []string{"-c:v", "libvpx-vp9", "-deadline", "realtime", "-g", "60", "-c:a", "opus", "-strict", "-2", p("vp9.webm")})},
 		{"mp4v.mkv", cat(src, []string{"-c:v", "mpeg4", "-g", "25", "-bf", "2", "-c:a", "aac", p("mp4v.mkv")})},
 		{"cut.mp4", []string{"-ss", "1.3", "-i", p("bf.mp4"), "-c", "copy", p("cut.mp4")}},
 		{"cut.mov", []string{"-ss", "2.2", "-i", p("bf.mov"), "-c", "copy", p("cut.mov")}},
@@ -134,7 +134,7 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 	var made []string
 	for _, s := range steps {
 		if err := run(s.args...); err != nil {
-			t.Logf("skip %s: %v", s.out, err)
+			t.Errorf("ffmpeg failed to build %s: %v", s.out, err)
 			continue
 		}
 		made = append(made, s.out)
@@ -147,13 +147,13 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 		cmd := exec.Command(ff, "-v", "error", "-i", p(s.in), "-c", "copy", "-f", s.format, "-")
 		out, err := cmd.Output()
 		if err != nil || os.WriteFile(p(s.out), out, 0o644) != nil {
-			t.Logf("skip %s: %v", s.out, err)
+			t.Errorf("ffmpeg failed to build %s: %v", s.out, err)
 			continue
 		}
 		made = append(made, s.out)
 	}
 	if len(made) == 0 {
-		t.Skip("no test file could be encoded")
+		t.Fatal("ffmpeg built none of the test files")
 	}
 	for _, name := range made {
 		t.Run(name, func(t *testing.T) {

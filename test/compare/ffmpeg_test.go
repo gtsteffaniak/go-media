@@ -32,7 +32,7 @@ func ffprobeDuration(path string) (float64, error) {
 // TestDurationMatchesFFprobe is a test.
 func TestDurationMatchesFFprobe(t *testing.T) {
 	if _, err := exec.LookPath("ffprobe"); err != nil {
-		t.Skip("ffprobe not installed")
+		t.Fatalf("ffprobe is required but not on PATH: %v", err)
 	}
 	root := filepath.Join("..", "..", "testdata")
 	cases := []string{"silence.wav", "tone.flac", "tone.mp3", "red.mp4", "blue.webm"}
@@ -40,7 +40,7 @@ func TestDurationMatchesFFprobe(t *testing.T) {
 		path := filepath.Join(root, name)
 		f, err := os.Open(path)
 		if err != nil {
-			t.Skip("fixtures missing, run scripts/generate-fixtures.sh")
+			t.Fatalf("fixture %s missing: %v", path, err)
 		}
 		st, _ := f.Stat()
 		dr, err := media.Duration(f, st.Size())

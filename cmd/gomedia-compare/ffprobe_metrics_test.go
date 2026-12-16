@@ -10,7 +10,7 @@ import (
 func TestImagePSNRSSIMOnIdenticalFrame(t *testing.T) {
 	ffmpeg, err := lookFFmpeg()
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not found: %v", err)
 	}
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.jpg")

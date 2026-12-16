@@ -17,13 +17,13 @@ import (
 func TestAVC3MatchesFFmpeg(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "avc3.mp4")
 	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=4",
 		"-c:v", "libx264", "-g", "25", "-x264-params", "repeat-headers=1", "-tag:v", "avc3", src).CombinedOutput(); err != nil {
-		t.Skipf("libx264 unavailable: %v %s", err, out)
+		t.Fatalf("ffmpeg libx264 failed to encode the avc3 fixture: %v %s", err, out)
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {

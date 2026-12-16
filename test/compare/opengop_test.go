@@ -20,12 +20,12 @@ import (
 // DPB; go-media now does the same instead of rejecting the sample.
 func TestOpenGOPThumbnailMatchesFFmpeg(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	path := filepath.Join("..", "..", "testdata", "opengop_h264.mp4")
 	f, err := os.Open(path)
 	if err != nil {
-		t.Skip("fixtures missing, run scripts/generate-fixtures.sh")
+		t.Fatalf("fixture %s missing: %v", path, err)
 	}
 	defer f.Close()
 	st, _ := f.Stat()
