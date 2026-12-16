@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "ffmpegVersionPrefix": "ffmpeg version 9.0.2",
+  "ffmpegVersionPrefix": "ffmpeg version 9.1",
   "timingGate": {
     "defaultMaxRegressionFraction": 0.5,
     "targetMaxRegressionFraction": 0.1,

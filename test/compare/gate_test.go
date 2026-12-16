@@ -15,7 +15,7 @@ func TestComparisonGate(t *testing.T) {
 	root := filepath.Join("..", "..")
 	ffmpegDir := os.Getenv("FFMPEG_DIR")
 	if ffmpegDir == "" {
-		ffmpegDir = filepath.Join(os.Getenv("HOME"), "ffmpeg-9.0.2")
+		ffmpegDir = filepath.Join(os.Getenv("HOME"), "ffmpeg-9.1")
 	}
 	ffmpeg := filepath.Join(ffmpegDir, "ffmpeg")
 	if _, err := os.Stat(ffmpeg); err != nil {

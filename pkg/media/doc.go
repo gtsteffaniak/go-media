@@ -31,7 +31,7 @@
 // output is byte-identical to "ffmpeg -i in -map 0:s:0 -f webvtt out.vtt" for
 // SRT, WebVTT, ASS and SSA sidecars, Matroska S_TEXT/UTF8, S_TEXT/ASCII,
 // ASS/SSA and D_WEBVTT tracks, and MP4 tx3g. Golden tests pin this against
-// ffmpeg 9.0.2, the build CI installs; ffmpeg 7.1 differs on classed WebVTT
+// ffmpeg 9.1, the build CI installs; ffmpeg 7.1 differs on classed WebVTT
 // tags and zero- or negative-duration ASS events. Matroska S_TEXT/WEBVTT and MP4 wvtt, which ffmpeg cannot
 // read, go through the same encoder. Bitmap formats (PGS, VobSub, DVB),
 // HDMV TEXTST and ARIB captions return ErrUnsupported naming the format.

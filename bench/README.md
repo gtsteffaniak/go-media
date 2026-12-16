@@ -30,7 +30,7 @@ comparison harness uses.
 ## Prerequisites
 
 - Go (the module's toolchain), `CGO_ENABLED=0` (pure Go; the tool sets it).
-- `ffmpeg` on `PATH` to generate fixtures (the comparison harness uses 9.0.2; the
+- `ffmpeg` on `PATH` to generate fixtures (the comparison harness uses 9.1; the
   generated goldens are tied to the fixtures, so keep the same ffmpeg when you
   regenerate).
 

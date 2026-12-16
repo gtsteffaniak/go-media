@@ -107,7 +107,7 @@ find_ffmpeg_bindir() {
 			printf '%s\n' "${FFMPEG_DIR}"
 			return 0
 		fi
-		local gate_ver="${FFMPEG_VERSION:-9.0.2}"
+		local gate_ver="${FFMPEG_VERSION:-9.1}"
 		if dir=$(_ffmpeg_scan_path_version "$gate_ver"); then
 			echo "COMPARE_GATE: using PATH ffmpeg at $dir (FFMPEG_DIR=${FFMPEG_DIR} not installed)" >&2
 			printf '%s\n' "$dir"

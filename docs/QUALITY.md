@@ -15,7 +15,7 @@ go-media's regression safety lives in the repo: every pull request is tested on 
 | 🔍 **Vet** | `ci.yml` › `test` | `go vet ./...` on every matrix entry |
 | 🎲 **Fuzz smoke** | `ci.yml` › `test` (amd64, production) | SRT parser, H.264 SPS parser and IDR decode |
 | ⚡ **SIMD smoke** | `ci.yml` › `test-go-latest` | Early warning that `GOEXPERIMENT=simd` kernels still build on the latest Go (non-blocking, `continue-on-error`) |
-| 📊 **ffmpeg comparison gate** | `ci.yml` › `ffmpeg comparison gate` | Correctness and timing against ffmpeg 9.0.2 ([details](#ffmpeg-comparison-gate)) |
+| 📊 **ffmpeg comparison gate** | `ci.yml` › `ffmpeg comparison gate` | Correctness and timing against ffmpeg 9.1 ([details](#ffmpeg-comparison-gate)) |
 | 🧭 **PGO freshness** | `ci.yml` › `ffmpeg comparison gate` | `make check-pgo` warns when `default.pgo` is stale |
 | 🌐 **Report publishing** | `pages.yml` | Regenerates the report on every push to `main` and publishes it to `gh-pages` |
 
@@ -60,7 +60,7 @@ Every case is declared in [`test/compare/expectations.json`](../test/compare/exp
 
 ```sh
 make compare        # ffmpeg on PATH, writes the report, no gate
-make compare-gate   # downloads pinned ffmpeg 9.0.2 and enforces the gate
+make compare-gate   # downloads pinned ffmpeg 9.1 and enforces the gate
 ```
 
 The report is written to `test/compare/report_site/index.html`.

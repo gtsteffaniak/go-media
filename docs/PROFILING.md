@@ -5,7 +5,7 @@
 > [!TIP]
 > The live report at [gtsteffaniak.github.io/go-media](https://gtsteffaniak.github.io/go-media/) compares the three build tiers side by side for each video fixture with timing data.
 
-End-to-end latency is gated in `test/compare` against **ffmpeg 9.0.2**. Stage detail: pprof on `internal/thumb` and `internal/h264` benches. For per-operation, per-format before/after comparisons across the whole public API, use the opt-in [benchmark framework](../bench/README.md) (`cmd/gomedia-bench`), which is not run in CI.
+End-to-end latency is gated in `test/compare` against **ffmpeg 9.1**. Stage detail: pprof on `internal/thumb` and `internal/h264` benches. For per-operation, per-format before/after comparisons across the whole public API, use the opt-in [benchmark framework](../bench/README.md) (`cmd/gomedia-bench`), which is not run in CI.
 
 ## Production build (recommended)
 
@@ -37,7 +37,7 @@ Harness ffmpeg flags align with go-media thumbs: `-skip_frame nokey`, H.264 `-sk
 **Median timing (harness):**
 
 ```bash
-export PATH="$HOME/ffmpeg-9.0.2:$PATH"
+export PATH="$HOME/ffmpeg-9.1:$PATH"
 GOMAXPROCS=1 CGO_ENABLED=0 go test -count=1 -run='^$' -bench=ThumbnailTiming -benchtime=20x ./cmd/gomedia-compare/
 ```
 
@@ -65,7 +65,7 @@ Baseline gate policy and CAVLC vs transform split: [H264.md](H264.md).
 Production and the compare harness use the checked-in profile at the repo root.
 
 ```bash
-export PATH="$HOME/ffmpeg-9.0.2:$PATH"
+export PATH="$HOME/ffmpeg-9.1:$PATH"
 make pgo          # regenerate + default.pgo.provenance.json
 make check-pgo    # CI warning if hot paths changed without regen
 ```

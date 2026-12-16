@@ -24,7 +24,7 @@ Adapted from **[32bitkid/mpeg](https://github.com/32bitkid/mpeg)** (MIT) into
 `internal/mpeg2video` with go-media error types and I-picture-only entry via
 `DecodeKeyframe`. Transport (`internal/mpegts`) and program stream
 (`internal/mpegps`) demux code comes from the same upstream, integrated for
-probe, duration, and thumbnails. ffmpeg 9.0.2 is the behavioural reference for
+probe, duration, and thumbnails. ffmpeg 9.1 is the behavioural reference for
 tests.
 
 ## VP9 keyframe decode (`internal/vp9decode`)

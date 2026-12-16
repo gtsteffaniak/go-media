@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=ffmpeg-path.sh
 source "$ROOT/scripts/ffmpeg-path.sh"
-FFMPEG_VERSION="${FFMPEG_VERSION:-9.0.2}"
+FFMPEG_VERSION="${FFMPEG_VERSION:-9.1}"
 export FFMPEG_DIR="${FFMPEG_DIR:-$HOME/ffmpeg-$FFMPEG_VERSION}"
 prepend_ffmpeg_to_path || {
 	echo "ffmpeg not found; install ffmpeg or run make ffmpeg on Linux" >&2

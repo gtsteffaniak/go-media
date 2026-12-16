@@ -256,7 +256,7 @@ func generateAssets(seedPath, outDir string) ([]Asset, error) {
 		},
 	})
 
-	// MP4 with embedded mov_text (tx3g) + TTML (stpp). Pinned ffmpeg 9.0.2 cannot mux WebVTT into
+	// MP4 with embedded mov_text (tx3g) + TTML (stpp). Pinned ffmpeg 9.1 cannot mux WebVTT into
 	// ISOBMFF; wvtt extract is covered by isobmff unit tests.
 	mp4Mov := filepath.Join(outDir, "video/_mp4_mov_text.mp4")
 	mp4TTML := filepath.Join(outDir, "video/_mp4_stpp.mp4")

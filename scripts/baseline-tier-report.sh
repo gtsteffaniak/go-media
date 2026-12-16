@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ASSET="$ROOT/cmd/gomedia-compare/.assets/video/mp4_h264_baseline_1080.mp4"
 HARNESS="$ROOT/cmd/gomedia-compare"
 PGO="$ROOT/default.pgo"
-export PATH="${HOME}/ffmpeg-9.0.2:${PATH}:$PATH"
+export PATH="${HOME}/ffmpeg-9.1:${PATH}:$PATH"
 
 if [[ ! -f "$ASSET" ]]; then
   echo "missing $ASSET (run make compare or ./scripts/generate-fixtures.sh)" >&2

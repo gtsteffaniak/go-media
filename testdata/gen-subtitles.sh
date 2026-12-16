@@ -9,13 +9,13 @@
 # and the golden tests in internal/subtitle, internal/matroska and
 # internal/isobmff require go-media to reproduce it byte for byte.
 #
-# Goldens captured with: ffmpeg 9.0.2, the static build CI pins
+# Goldens captured with: ffmpeg 9.1, the static build CI pins
 # (scripts/install-ffmpeg.sh); the exact -version line is recorded in
 # testdata/subtitle-ffmpeg-version.txt.
 # A different ffmpeg version may print different bytes; re-run this script
 # and review the diff before committing new goldens.
 #
-# Usage: [FFMPEG=$HOME/ffmpeg-9.0.2/ffmpeg] testdata/gen-subtitles.sh            # goldens only
+# Usage: [FFMPEG=$HOME/ffmpeg-9.1/ffmpeg] testdata/gen-subtitles.sh            # goldens only
 #        testdata/gen-subtitles.sh --fixtures # rebuild fixtures, then goldens
 set -eu
 cd "$(dirname "$0")/.."

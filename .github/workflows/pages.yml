@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FFMPEG_VERSION: "9.0.2"
+  FFMPEG_VERSION: "9.1"
 
 jobs:
   publish:

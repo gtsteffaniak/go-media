@@ -132,7 +132,7 @@ type orientation struct {
 
 // orientationFromHEIF maps HEIF irot/imir to an orientation the way ffmpeg's
 // autorotate renders it (rotate first, then imir axis 0 = vflip, axis 1 =
-// hflip). Verified against ffmpeg 9.0.2 for all 12 irot×imir combinations
+// hflip). Verified against ffmpeg 9.1 for all 12 irot×imir combinations
 // produced by avifenc --irot/--imir.
 func orientationFromHEIF(t heifthumb.Transform) orientation {
 	o := orientation{rot: normRotation(t.Rotation)}

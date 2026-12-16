@@ -1,11 +1,12 @@
 package subtitle
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
 
-// This file ports ffmpeg's WebVTT output path, release 7.1:
+// This file ports ffmpeg's WebVTT output path, release 9.1:
 //   - libavcodec/webvttenc.c (webvtt encoder: ASS dialog -> cue text),
 //   - libavcodec/ass_split.c (dialog splitting, style table, override codes),
 //   - libavformat/webvttenc.c (webvtt muxer: header, timestamps, cue layout).
@@ -56,11 +57,8 @@ func WriteWebVTT(header string, events []Event) string {
 	for i, ev := range events {
 		// A dialog that renders to nothing still becomes a cue with an empty
 		// payload: the ffmpeg CLI muxes the zero-size encoder output anyway.
-		text := r.render(ev.Dialog)
-		dur := ev.Duration
-		if dur < 0 {
-			dur = clampNegativeDuration(events, i)
-		}
+		text := r.render(ev.Dialog, ev.Start, ev.Start+dur0(ev, events, i))
+		dur := dur0(ev, events, i)
 		b.WriteByte('\n')
 		writeVTTTime(&b, ev.Start)
 		b.WriteString(" --> ")
@@ -386,12 +384,81 @@ func splitDialog(d string) (style, text string) {
 	return style, text
 }
 
+// dur0 returns the duration WriteWebVTT uses for events[i]: its own, or the
+// clampNegativeDuration value when it is negative.
+func dur0(ev Event, events []Event, i int) int64 {
+	if ev.Duration < 0 {
+		return clampNegativeDuration(events, i)
+	}
+	return ev.Duration
+}
+
 // vttRenderer is ffmpeg's WebVTTContext: the output buffer and the stack of
-// open <b>, <i> and <u> tags.
+// open <b>, <i> and <u> tags, plus the karaoke timing state ffmpeg 9.1 keeps
+// to turn ASS karaoke overrides into inline WebVTT timestamps.
 type vttRenderer struct {
 	styles assStyles
 	b      strings.Builder
 	stack  []byte
+
+	cueStartMs    int64
+	cueEndMs      int64
+	currentTimeMs int64
+	lastTsMs      int64
+	pendingDurMs  int64
+}
+
+// printInlineTimestamp writes an inline cue timestamp the way ffmpeg 9.1's
+// webvtt_print_timestamp does: <MM:SS.mmm>, with a zero-padded "HH:" prefix
+// only when the hour is not zero.
+func (r *vttRenderer) printInlineTimestamp(ms int64) {
+	sec := ms / 1000
+	ms %= 1000
+	min := sec / 60
+	sec %= 60
+	hour := min / 60
+	min %= 60
+	r.b.WriteByte('<')
+	if hour > 0 {
+		pad2(&r.b, hour)
+		r.b.WriteByte(':')
+	}
+	pad2(&r.b, min)
+	r.b.WriteByte(':')
+	pad2(&r.b, sec)
+	r.b.WriteByte('.')
+	v := strconv.FormatInt(ms, 10)
+	for i := len(v); i < 3; i++ {
+		r.b.WriteByte('0')
+	}
+	r.b.WriteString(v)
+	r.b.WriteByte('>')
+}
+
+// flushKaraoke is ffmpeg 9.1's webvtt_flush_karaoke_timestamp: it ends the
+// pending karaoke segment and writes its end time as an inline timestamp
+// when that time is strictly inside the cue and strictly after the previous
+// inline timestamp. A segment ending at the cue end writes nothing.
+func (r *vttRenderer) flushKaraoke() {
+	if r.pendingDurMs <= 0 {
+		return
+	}
+	next := r.currentTimeMs + r.pendingDurMs
+	if next < r.currentTimeMs { // saturating add, as ffmpeg does against INT64_MAX
+		next = math.MaxInt64
+	}
+	if next > r.cueStartMs && next < r.cueEndMs && next > r.lastTsMs {
+		r.printInlineTimestamp(next)
+		r.lastTsMs = next
+	}
+	r.currentTimeMs = next
+	r.pendingDurMs = 0
+}
+
+// karaoke is ffmpeg 9.1's webvtt_karaoke_cb: duration is in centiseconds.
+func (r *vttRenderer) karaoke(durCs uint32) {
+	r.flushKaraoke()
+	r.pendingDurMs = int64(durCs) * 10
 }
 
 // vttStackSize is ffmpeg's WEBVTT_STACK_SIZE.
@@ -453,17 +520,27 @@ func (r *vttRenderer) push(c byte) {
 }
 
 // render turns one ASS dialog into WebVTT cue text, porting
-// webvtt_encode_frame with ff_ass_split_override_codes. Kept from ASS:
+// webvtt_encode_frame with ff_ass_split_override_codes. startMs and endMs
+// are the cue's start and end on the media timeline. Kept from ASS:
 // \b, \i and \u become <b>, <i> and <u>; \N and \n become line breaks;
-// \r resets to a style. Everything else in an override block (colors,
-// fonts, \an, \pos, karaoke, unknown codes) is dropped, and \h is not
-// treated specially, matching ffmpeg. Text is written as-is, without HTML
-// escaping, as ffmpeg does.
-func (r *vttRenderer) render(dialog string) string {
+// \r resets to a style; \k, \K, \kf and \ko karaoke overrides become
+// inline timestamps (<MM:SS.mmm>) at the segment boundaries, as ffmpeg 9.1
+// does. Everything else in an override block (colors, fonts, \an, \pos,
+// unknown codes) is dropped, and \h is not treated specially, matching
+// ffmpeg. Text is written as-is, without HTML escaping, as ffmpeg does.
+//
+// Each Event is one ASS rectangle, so the cue always has a single rect and
+// karaoke timestamps are enabled, matching ffmpeg's single-rect path.
+func (r *vttRenderer) render(dialog string, startMs, endMs int64) string {
 	r.b.Reset()
+	r.cueStartMs, r.cueEndMs = startMs, endMs
+	r.currentTimeMs = startMs
+	r.lastTsMs = -1
+	r.pendingDurMs = 0
 	style, text := splitDialog(dialog)
 	r.styleApply(style)
 	if r.overrideCodes(text) {
+		r.flushKaraoke()
 		r.pushPop(0, 1)
 	}
 	return r.b.String()
@@ -533,6 +610,10 @@ func (r *vttRenderer) overrideCode(buf string, i int) int {
 		}
 		return next
 	}
+	if n, dur, ok := scanKaraoke(buf[i:]); ok {
+		r.karaoke(dur)
+		return i + n
+	}
 	end := i + 1 + strcspn(buf[i+1:], "\\}")
 	// "\\r%127[^\\}]": reset to the named style, or the dialog default.
 	// ffmpeg's earlier patterns (\c, \alpha, \fn, \fs, \a) never start
@@ -562,4 +643,47 @@ func clampNegativeDuration(events []Event, i int) int64 {
 		}
 	}
 	return 0
+}
+
+// scanKaraoke matches an ASS karaoke override at the start of buf (which
+// starts with '\\') the way ffmpeg 9.1's ff_ass_split_override_codes does,
+// trying "\\kf%u%1[\\}]", then "\\ko%u%1[\\}]", then
+// "\\%1[kK]%u%1[\\}]". It returns the index of the separator after the
+// code and the duration in centiseconds, reduced modulo 2^32 like %u.
+func scanKaraoke(buf string) (int, uint32, bool) {
+	for _, pre := range []string{"\\kf", "\\ko"} {
+		if strings.HasPrefix(buf, pre) {
+			if n, d, ok := scanKaraokeTail(buf, len(pre)); ok {
+				return n, d, true
+			}
+		}
+	}
+	if len(buf) >= 2 && buf[0] == '\\' && (buf[1] == 'k' || buf[1] == 'K') {
+		return scanKaraokeTail(buf, 2)
+	}
+	return 0, 0, false
+}
+
+// scanKaraokeTail parses "%u%1[\\}]" starting at buf[from].
+func scanKaraokeTail(buf string, from int) (int, uint32, bool) {
+	i := from
+	for i < len(buf) && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' || buf[i] == '\r' || buf[i] == '\v' || buf[i] == '\f') {
+		i++
+	}
+	if i < len(buf) && (buf[i] == '+' || buf[i] == '-') {
+		i++
+	}
+	start := i
+	var d uint64
+	for i < len(buf) && buf[i] >= '0' && buf[i] <= '9' {
+		d = d*10 + uint64(buf[i]-'0')
+		if d > 1<<40 {
+			d = d%(1<<32) + 1<<32
+		}
+		i++
+	}
+	if i == start || i >= len(buf) || (buf[i] != '\\' && buf[i] != '}') {
+		return 0, 0, false
+	}
+	return i, uint32(d), true
 }

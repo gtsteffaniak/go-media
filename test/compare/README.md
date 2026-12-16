@@ -16,7 +16,7 @@ make compare assets=heic
 make compare COMPARE_ASSETS=heic_jpeg_thumb,mp4_h264
 # rebuild every generated fixture (not AV1) while filtering checks: COMPARE_GENERATE=1 make compare assets=heic
 
-# CI gate (pinned ffmpeg 9.0.2 on Linux)
+# CI gate (pinned ffmpeg 9.1 on Linux)
 make ffmpeg
 make compare-gate
 ```
@@ -42,7 +42,7 @@ The last three have their own **Subtitles** and **Keyframes** tabs in the report
 Statuses: **supported** means no differences; **mismatch** lists the differences and fails the gate; **skipped** means the fixture has no such data (encoder and brand tags do not count for `tags`); **typed_unsupported** is for a go-media `ErrUnsupported` that the manifest expects. Cue counts are skipped when the pinned ffmpeg has no decoder for a track (for example TTML `stpp` in `mp4_embedded_subs`).
 
 The gate has no Matroska or WebM tag fixtures, so MKV/WebM tags are not compared yet.
-- **Thumbnail timing gate:** every `thumbnail_large` / `thumbnail_small` case with `expect: supported` must stay within the regression cap in `expectations.json` → `timingGate.defaultMaxRegressionFraction` (currently **50%** slower than ffmpeg 9.0.2) on the **production build** (`CGO_ENABLED=0` + `-pgo=default.pgo`, report **tier 2 `purego_pgo`**). Tier 1 (no PGO) and tier 3 (+`GOEXPERIMENT=simd`) are diagnostic only. Cases marked `typed_unsupported` must return `ErrUnsupported` / `ErrUnsupportedProfile` and are never just asserted: the harness re-runs a rejected profile with the restriction lifted and labels the row `functionality:` (cannot decode or fails quality) or `performance:` (decodes but misses the gate), and fails with "enable it" if a gated profile starts to pass. See `docs/PROFILING.md`, `make pgo`, `make check-pgo`.
+- **Thumbnail timing gate:** every `thumbnail_large` / `thumbnail_small` case with `expect: supported` must stay within the regression cap in `expectations.json` → `timingGate.defaultMaxRegressionFraction` (currently **50%** slower than ffmpeg 9.1) on the **production build** (`CGO_ENABLED=0` + `-pgo=default.pgo`, report **tier 2 `purego_pgo`**). Tier 1 (no PGO) and tier 3 (+`GOEXPERIMENT=simd`) are diagnostic only. Cases marked `typed_unsupported` must return `ErrUnsupported` / `ErrUnsupportedProfile` and are never just asserted: the harness re-runs a rejected profile with the restriction lifted and labels the row `functionality:` (cannot decode or fails quality) or `performance:` (decodes but misses the gate), and fails with "enable it" if a gated profile starts to pass. See `docs/PROFILING.md`, `make pgo`, `make check-pgo`.
 - **Skip reasons:** N/A checks set `detail` in the report (tags on video, thumbnail on audio, etc.).
 - **Report timing columns:** The **Δ%** column and timing histogram count **thumbnail_small / thumbnail_large** only (median go write ms vs median ffmpeg, 50% gate). The summary **average latency** chart averages **every** check that records ffmpeg/ffprobe ms (duration, probe, thumbs, etc.) except the section checks `subtitle_extract`, `subtitle_window` and `keyframes`, which are timed in their own Subtitles and Keyframes tabs. Those three are also left out of the headline previous-run timing regression count. **duration** and **probe** are single-shot diagnostics, not gated. Duration’s ffmpeg ms uses minimal `format=duration` ffprobe; probe uses full ffprobe JSON (matches `media.Probe` on MP4). Go **duration/probe** ms are measured on an `os.File` reader (not the in-memory preload used for thumbnails).
 
