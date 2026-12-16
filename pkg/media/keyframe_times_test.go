@@ -3,6 +3,7 @@ package media_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -99,7 +100,12 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 		cmd := exec.Command(ff, append([]string{"-v", "error", "-y"}, args...)...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			return errors.New(strings.TrimSpace(string(out)))
+			// Keep the process error: ffmpeg can fail without printing
+			// anything (for example when it is killed).
+			if msg := strings.TrimSpace(string(out)); msg != "" {
+				return fmt.Errorf("%w: %s", err, msg)
+			}
+			return err
 		}
 		return nil
 	}
@@ -145,9 +151,16 @@ func TestKeyframeTimesMatchFFprobe(t *testing.T) {
 			continue
 		}
 		cmd := exec.Command(ff, "-v", "error", "-i", p(s.in), "-c", "copy", "-f", s.format, "-")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
 		out, err := cmd.Output()
-		if err != nil || os.WriteFile(p(s.out), out, 0o644) != nil {
-			t.Errorf("ffmpeg failed to build %s: %v", s.out, err)
+		if err != nil {
+			// Output keeps stderr in ExitError.Stderr, which %v does not print.
+			t.Errorf("ffmpeg failed to build %s: %v: %s", s.out, err, strings.TrimSpace(stderr.String()))
+			continue
+		}
+		if err := os.WriteFile(p(s.out), out, 0o644); err != nil {
+			t.Errorf("write %s: %v", s.out, err)
 			continue
 		}
 		made = append(made, s.out)
