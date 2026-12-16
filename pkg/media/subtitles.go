@@ -30,6 +30,17 @@ func SubtitleToWebVTT(path string) (string, error) {
 
 // ListSubtitleTracks returns embedded subtitle streams when supported.
 func ListSubtitleTracks(r io.ReaderAt, size int64) ([]SubtitleTrack, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return listSubtitleTracks(r, size)
+}
+
+// listSubtitleTracks is ListSubtitleTracks without taking a read slot, for
+// callers that already hold one (Probe).
+func listSubtitleTracks(r io.ReaderAt, size int64) ([]SubtitleTrack, error) {
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return nil, mapErr(err)
@@ -68,6 +79,11 @@ func ListSubtitleTracks(r io.ReaderAt, size int64) ([]SubtitleTrack, error) {
 // differences). Bitmap tracks such as PGS, VobSub and DVB return
 // ErrUnsupported with a message naming the format.
 func ExtractEmbeddedSubtitle(r io.ReaderAt, size int64, streamIndex int) (string, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return "", mapErr(err)

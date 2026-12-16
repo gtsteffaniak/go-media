@@ -9,6 +9,11 @@ import (
 // MPEGTSVideoElementary demuxes the primary video elementary stream from MPEG-TS/M2TS.
 // The returned codec name is one of h264, mpeg2video, mpeg1video, mpeg4, hevc.
 func MPEGTSVideoElementary(r io.ReaderAt, size int64) (es []byte, codec string, err error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
 	meta, err := ts.Probe(r, size)
 	if err != nil {
 		return nil, "", mapErr(err)

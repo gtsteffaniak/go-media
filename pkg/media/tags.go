@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"io"
 
 	"github.com/gtsteffaniak/go-media/internal/format"
@@ -11,6 +12,11 @@ import (
 
 // ReadTags returns normalized tags when the container is supported.
 func ReadTags(r io.ReaderAt, size int64) (Tags, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return Tags{}, err
+	}
+	defer release()
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return Tags{}, mapErr(err)
@@ -33,6 +39,11 @@ func HasArtwork(r io.ReaderAt, size int64) bool {
 
 // EmbeddedArtwork returns cover art bytes and MIME type.
 func EmbeddedArtwork(r io.ReaderAt, size int64) ([]byte, string, Source, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, "", "", err
+	}
+	defer release()
 	data, mime, err := tagread.Artwork(r, size)
 	if err != nil {
 		return nil, "", "", mapErr(err)
@@ -45,6 +56,10 @@ type AudioOptions struct {
 	// WithArtwork copies the embedded cover bytes into AudioInfo.Artwork.
 	// HasArtwork is set either way.
 	WithArtwork bool
+	// Context, when non-nil, cancels waiting for a read slot (see Limiter and
+	// SetLimiters). It does not interrupt a read already running. When nil, a
+	// context attached with WithContext is used, else no cancellation.
+	Context context.Context
 }
 
 // AudioInfo is the result of InspectAudio.
@@ -60,6 +75,11 @@ type AudioInfo struct {
 // from one container parse. Sidecar lyrics files are not read here; use
 // LyricsSidecar for those.
 func InspectAudio(r io.ReaderAt, size int64, opts AudioOptions) (AudioInfo, error) {
+	release, err := acquireSlot(limitProbe, opts.Context, r)
+	if err != nil {
+		return AudioInfo{}, err
+	}
+	defer release()
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return AudioInfo{}, mapErr(err)

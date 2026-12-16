@@ -18,6 +18,11 @@ type KeyframeSample struct {
 
 // MP4KeyframeSamples returns stss sync sample locations for a track (offset/size via stco/co64, stsc, stsz).
 func MP4KeyframeSamples(r io.ReaderAt, size int64, trackIndex int) ([]KeyframeSample, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return nil, mapErr(err)
@@ -76,6 +81,11 @@ func KeyframeTimesWithin(r io.ReaderAt, size int64, windowSec float64) ([]float6
 
 // keyframeTimes dispatches by container and maps internal errors.
 func keyframeTimes(r io.ReaderAt, size int64, windowSec float64) (out []float64, err error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	defer func() {
 		if p := recover(); p != nil {
 			out, err = nil, panicErr(p)
