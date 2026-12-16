@@ -14,6 +14,11 @@ var lyricsSidecarExts = []string{".elrc", ".lrc", ".srt", ".vtt"}
 
 // LyricsFromReader returns embedded lyrics and a format hint ("embedded").
 func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return "", "", err
+	}
+	defer release()
 	return tagread.Lyrics(r, size)
 }
 

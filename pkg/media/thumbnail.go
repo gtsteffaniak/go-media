@@ -14,6 +14,11 @@ import (
 // JPEG/WebP shown as BT.601, open-GOP keyframes decoded when intra or
 // recovery-point; other streams return ErrUnsupported/ErrUnsupportedProfile.
 func Thumbnail(r io.ReaderAt, size int64, opt ThumbnailOptions) (res ThumbnailResult, err error) {
+	release, err := acquireSlot(limitDecode, opt.Context, r)
+	if err != nil {
+		return ThumbnailResult{}, err
+	}
+	defer release()
 	defer func() {
 		if p := recover(); p != nil {
 			res = ThumbnailResult{}
@@ -47,6 +52,11 @@ func ThumbnailLarge(r io.ReaderAt, size int64, seekPercent float64) (ThumbnailRe
 // JPEG/WebP). It converts through RGB with the stream's tagged matrix and
 // range, like ffmpeg's PNG output; it skips the BT.601 JPEG/WebP rule.
 func ThumbnailRasterPNG(r io.ReaderAt, size int64, opt ThumbnailOptions) (data []byte, err error) {
+	release, err := acquireSlot(limitDecode, opt.Context, r)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	defer func() {
 		if p := recover(); p != nil {
 			data = nil

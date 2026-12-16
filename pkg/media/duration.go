@@ -19,6 +19,17 @@ import (
 
 // Duration returns media length using header reads when possible.
 func Duration(r io.ReaderAt, size int64) (DurationResult, error) {
+	release, err := acquireSlot(limitProbe, nil, r)
+	if err != nil {
+		return DurationResult{}, err
+	}
+	defer release()
+	return duration(r, size)
+}
+
+// duration is Duration without taking a read slot, for callers that already
+// hold one (Probe).
+func duration(r io.ReaderAt, size int64) (DurationResult, error) {
 	id, err := sniff.Detect(r, size)
 	if err != nil {
 		return DurationResult{}, mapErr(err)
