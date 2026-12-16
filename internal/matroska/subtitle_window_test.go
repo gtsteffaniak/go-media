@@ -274,6 +274,9 @@ type testCue struct {
 	text       string
 	// clusterOverrideMs stores the block in the Cluster starting there.
 	clusterOverrideMs int64
+	// laces, when set, stores the cue as one fixed-laced BlockGroup whose
+	// laces are these texts (equal length); text is ignored.
+	laces []string
 }
 
 type mkvSpec struct {
@@ -346,8 +349,20 @@ func buildMKV(t testing.TB, spec mkvSpec) []byte {
 		if ci >= len(bodies) {
 			t.Fatalf("cue %q beyond the last cluster", c.text)
 		}
-		blk := el([]byte{0xA1}, blockBytes(2, int16(c.start-base), 0, []byte(c.text)))
-		bodies[ci] = append(bodies[ci], el([]byte{0xA0}, append(blk, uintN([]byte{0x9B}, uint64(c.dur), 2)...))...)
+		payload := blockBytes(2, int16(c.start-base), 0, []byte(c.text))
+		if len(c.laces) > 0 {
+			p := []byte{0x80 | 2, 0, 0, 0x04, byte(len(c.laces) - 1)}
+			binary.BigEndian.PutUint16(p[1:], uint16(c.start-base))
+			for _, l := range c.laces {
+				if len(l) != len(c.laces[0]) {
+					t.Fatalf("fixed laces must have equal length: %q", l)
+				}
+				p = append(p, l...)
+			}
+			payload = p
+		}
+		blk := el([]byte{0xA1}, payload)
+		bodies[ci] = append(bodies[ci], el([]byte{0xA0}, append(blk, uintN([]byte{0x9B}, uint64(c.dur), 4)...))...)
 	}
 	clusters := make([][]byte, len(bodies))
 	for i, b := range bodies {
@@ -404,4 +419,32 @@ func FuzzSubtitleWindow(f *testing.F) {
 			t.Fatalf("read %d bytes in %d calls from %d bytes", r.bytes, r.calls, len(data))
 		}
 	})
+}
+
+// TestSubtitleWindowLacedCueInEarlierCluster checks a later lace of a laced
+// BlockGroup stored in an earlier Cluster. The block starts at 0 with a 200 s
+// BlockDuration, so its second lace starts at 100 s, while the next Cluster
+// starts at 60 s. A window at 100 s must still return the second lace.
+func TestSubtitleWindowLacedCueInEarlierCluster(t *testing.T) {
+	for _, cues := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cues=%v", cues), func(t *testing.T) {
+			data := buildMKV(t, mkvSpec{clusters: 20, clusterMs: 10000, cues: cues,
+				subs: []testCue{{start: 0, dur: 200000, laces: []string{"first", "later"}}}})
+			full, err := ExtractSubtitleWebVTT(bytes.NewReader(data), int64(len(data)), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(full, "later") || !strings.Contains(full, "01:40.000 --> 03:20.000\nlater") {
+				t.Fatalf("whole track lacks the later lace at 100 s: %q", full)
+			}
+			got, err := ExtractSubtitleWindowWebVTT(bytes.NewReader(data), int64(len(data)), 1, 100, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "WEBVTT\n\n00:00.000 --> 01:40.000\nlater\n"
+			if got != want {
+				t.Fatalf("window got %q\nwant %q", got, want)
+			}
+		})
+	}
 }

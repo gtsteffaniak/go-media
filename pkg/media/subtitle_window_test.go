@@ -18,13 +18,32 @@ import (
 // ffmpegWindow reproduces go-ffmpeg's ExtractSubtitleWindow: ffmpeg reads the
 // file through a concat inpoint/outpoint window and writes WebVTT.
 // ffmpegNoWindowReference reports whether err is ffmpeg's concat demuxer
-// refusing an inpoint on a file whose duration it cannot determine
-// ("Operation not permitted" while opening the manifest). go-ffmpeg's
-// ExtractSubtitleWindow fails the same way on such files, so there is no live
-// window reference; the window is then derived from ffmpeg's whole-track
-// WebVTT instead. Any other reference failure is a test failure.
-func ffmpegNoWindowReference(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "Operation not permitted")
+// refusing an inpoint on path because it cannot determine the file's duration
+// ("Error opening input ... Operation not permitted" while opening the
+// manifest). go-ffmpeg's ExtractSubtitleWindow fails the same way on such
+// files, so there is no live window reference; the window is then derived
+// from ffmpeg's whole-track WebVTT instead. The fallback applies only to that
+// failure and only when ffprobe reports no format duration for path; any
+// other reference failure is a test failure. A missing ffprobe fails the test.
+func ffmpegNoWindowReference(t *testing.T, ff, path string, err error) bool {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), "Error opening input") ||
+		!strings.Contains(err.Error(), "Operation not permitted") {
+		return false
+	}
+	probe := filepath.Join(filepath.Dir(ff), "ffprobe")
+	if _, statErr := os.Stat(probe); statErr != nil {
+		var lookErr error
+		if probe, lookErr = exec.LookPath("ffprobe"); lookErr != nil {
+			t.Fatalf("ffprobe is required to check why ffmpeg refused the window: %v", lookErr)
+		}
+	}
+	out, probeErr := exec.Command(probe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path).Output()
+	if probeErr != nil {
+		t.Fatalf("ffprobe %s: %v", path, probeErr)
+	}
+	d := strings.TrimSpace(string(out))
+	return d == "" || d == "N/A"
 }
 
 // ffmpegFullWebVTT converts the first stream of path to WebVTT with ffmpeg.
@@ -156,7 +175,7 @@ func TestExtractEmbeddedSubtitleWindowMatchesFFmpegFixtures(t *testing.T) {
 				for _, d := range []float64{0.5, 2, 6} {
 					start := float64(s) / 1000
 					want, err := ffmpegWindow(t, ff, mustAbs(t, fixture), 0, start, d)
-					if ffmpegNoWindowReference(err) {
+					if ffmpegNoWindowReference(t, ff, mustAbs(t, fixture), err) {
 						// ffmpeg cannot run the concat inpoint window on this file, so derive
 						// the window from its own whole-track WebVTT.
 						ref, rerr := ffmpegFullWebVTT(t, ff, mustAbs(t, fixture))

@@ -145,6 +145,8 @@ func checkSubtitleExtract(a Asset, ff FFProbeResult, err error) (CheckResult, bo
 	}
 	diffs := append([]string{}, unmatched...)
 	var typedUnsupported, matched int
+	// unsupported names every track go-media rejected while ffmpeg converted it.
+	var unsupported []string
 	for _, p := range pairs {
 		start := time.Now()
 		got, gErr := media.ExtractEmbeddedSubtitle(f, f.Size(), p.goTrack.Index)
@@ -152,8 +154,8 @@ func checkSubtitleExtract(a Asset, ff FFProbeResult, err error) (CheckResult, bo
 		switch {
 		case errors.Is(gErr, media.ErrUnsupported):
 			typedUnsupported++
+			unsupported = append(unsupported, fmt.Sprintf("track %d (%s): %v", p.ffOrd, p.goTrack.Codec, gErr))
 			res.goErr = gErr
-			res.Detail = gErr.Error()
 		case gErr != nil:
 			diffs = append(diffs, fmt.Sprintf("track %d: go-media error %v", p.ffOrd, gErr))
 		case got != p.ffVTT:
@@ -209,19 +211,22 @@ func checkSubtitleExtract(a Asset, ff FFProbeResult, err error) (CheckResult, bo
 	res.Compared = &matched
 	res.FieldDiffs = diffs
 	switch {
-	case len(diffs) > 0:
+	case len(diffs) > 0 || (matched > 0 && typedUnsupported > 0):
+		// Tracks or windows go-media rejected are differences too, so they are
+		// listed next to any other difference instead of being hidden by it.
 		res.Status = StatusMismatch
-		res.Detail = strings.Join(diffs, "; ")
+		all := append(diffs, unsupported...)
+		res.Detail = strings.Join(all, "; ")
+		if len(skipped) > 0 {
+			res.Detail += " (not compared: " + strings.Join(skipped, "; ") + ")"
+		}
+		res.FieldDiffs = all
 	case matched == 0 && typedUnsupported > 0:
 		res.Status = StatusTypedUnsupported
+		res.Detail = strings.Join(unsupported, "; ")
 	case matched == 0:
 		res.Status = StatusSkipped
 		res.Detail = "nothing both sides can convert: " + strings.Join(skipped, "; ")
-	case typedUnsupported > 0:
-		// ffmpeg converted these tracks, so go-media rejecting some of them is a
-		// difference; the matches must not hide it.
-		res.Status = StatusMismatch
-		res.Detail = fmt.Sprintf("%d matched, but go-media returned unsupported for %d tracks ffmpeg converted: %v", matched, typedUnsupported, res.goErr)
 	default:
 		res.Status = StatusSupported
 		res.Detail = fmt.Sprintf("%d text tracks and sidecars are byte-identical to ffmpeg's WebVTT", matched)
@@ -363,6 +368,8 @@ func checkSubtitleWindow(a Asset, ff FFProbeResult, err error) (CheckResult, boo
 	}
 	diffs := append([]string{}, unmatched...)
 	var typedUnsupported, matched int
+	// unsupported names every window go-media rejected while ffmpeg produced it.
+	var unsupported []string
 	for _, p := range pairs {
 		for _, w := range subtitleWindows(webVTTCueStartsSec(p.ffVTT)) {
 			start := time.Now()
@@ -378,8 +385,8 @@ func checkSubtitleWindow(a Asset, ff FFProbeResult, err error) (CheckResult, boo
 			switch {
 			case errors.Is(gErr, media.ErrUnsupported):
 				typedUnsupported++
+				unsupported = append(unsupported, fmt.Sprintf("track %d window %.3f+%.3f: %v", p.ffOrd, w[0], w[1], gErr))
 				res.goErr = gErr
-				res.Detail = gErr.Error()
 			case gErr != nil:
 				diffs = append(diffs, fmt.Sprintf("track %d window %.3f+%.3f: go-media error %v", p.ffOrd, w[0], w[1], gErr))
 			case got != want:
@@ -393,19 +400,22 @@ func checkSubtitleWindow(a Asset, ff FFProbeResult, err error) (CheckResult, boo
 	res.Compared = &matched
 	res.FieldDiffs = diffs
 	switch {
-	case len(diffs) > 0:
+	case len(diffs) > 0 || (matched > 0 && typedUnsupported > 0):
+		// Tracks or windows go-media rejected are differences too, so they are
+		// listed next to any other difference instead of being hidden by it.
 		res.Status = StatusMismatch
-		res.Detail = strings.Join(diffs, "; ")
+		all := append(diffs, unsupported...)
+		res.Detail = strings.Join(all, "; ")
+		if len(skipped) > 0 {
+			res.Detail += " (not compared: " + strings.Join(skipped, "; ") + ")"
+		}
+		res.FieldDiffs = all
 	case matched == 0 && typedUnsupported > 0:
 		res.Status = StatusTypedUnsupported
+		res.Detail = strings.Join(unsupported, "; ")
 	case matched == 0:
 		res.Status = StatusSkipped
 		res.Detail = "no text track both sides can read: " + strings.Join(skipped, "; ")
-	case typedUnsupported > 0:
-		// ffmpeg produced these windows, so go-media rejecting some of them is a
-		// difference; the matching windows must not hide it.
-		res.Status = StatusMismatch
-		res.Detail = fmt.Sprintf("%d matched, but go-media returned unsupported for %d windows ffmpeg produced: %v", matched, typedUnsupported, res.goErr)
 	default:
 		res.Status = StatusSupported
 		res.Detail = fmt.Sprintf("%d windows match go-ffmpeg's concat-window extraction", matched)
