@@ -47,7 +47,7 @@ func vp9Fixture(t *testing.T) string {
 		return p
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required to build the VP9 fixture but is not on PATH: %v", err)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "vp9.webm")

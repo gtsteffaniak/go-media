@@ -14,7 +14,7 @@ Instructions for autonomous coding agents working in this repository.
 |------|------|
 | **`pkg/media`** | Public API (`github.com/gtsteffaniak/go-media/pkg/media`): `Probe`, `Duration`, tags, subtitles, `Thumbnail*` / presets, `H264KeyframeYUV420`, errors. |
 | **`main.go`** | Demo CLI (`probe`, `duration`, `thumb`). |
-| **`cmd/gomedia-compare`** | ffmpeg 9.0.2 comparison harness, timing gate, HTML report. |
+| **`cmd/gomedia-compare`** | ffmpeg 9.1 comparison harness, timing gate, HTML report. |
 | **`cmd/gomedia-thumbmode`** | Single-asset thumbnail benchmark helper for tier timings. |
 | `internal/sniff`, `internal/format`, `internal/detect` | Format detection and IDs. |
 | `internal/isobmff` | MP4/MOV: boxes, sync samples, MJPEG/H.264 thumbnail demux (`abema/go-mp4`). |
@@ -39,7 +39,7 @@ Instructions for autonomous coding agents working in this repository.
 5. **Dependencies:** keep the graph small. SPS parsing for profile validation is in-repo (`internal/h264/sps.go`) and Matroska headers use the in-repo EBML decoder (`internal/matroska/ebml.go`); do not add **`Eyevinn/mp4ff`** or **`at-wat/ebml-go`** back. Use **`abema/go-mp4`** for MP4 boxes/demux.
 6. **Production build:** **`CGO_ENABLED=0` + `-pgo=default.pgo`** (compare report tier 2). **SIMD** (`GOEXPERIMENT=simd`) is experiment-only, tier 3, not gated. YCbCr asm on amd64/arm64 by default. See `docs/PROFILING.md`, `docs/SIMD.md`.
 7. **PGO:** Keep **`default.pgo`** and **`default.pgo.provenance.json`** in sync with hot paths (`make pgo` after corpus/decoder changes). Harness uses `GOFLAGS=-pgo=default.pgo`. CI runs **`make check-pgo`** (warn if stale).
-8. **Performance policy:** Supported thumbnail paths must stay within **`expectations.json` `timingGate.defaultMaxRegressionFraction`** vs **ffmpeg 9.0.2** (currently 50%; 10% target for notes). Profiles that decode but miss the gate go in **`gatedProfiles`** → **`ErrUnsupportedProfile`**.
+8. **Performance policy:** Supported thumbnail paths must stay within **`expectations.json` `timingGate.defaultMaxRegressionFraction`** vs **ffmpeg 9.1** (currently 50%; 10% target for notes). Profiles that decode but miss the gate go in **`gatedProfiles`** → **`ErrUnsupportedProfile`**.
 9. **Quality:** PSNR/SSIM vs ffmpeg; H.264 intra decode YUV metrics on keyframe fixtures.
 
 ## Thumbnail presets (FileBrowser-aligned)

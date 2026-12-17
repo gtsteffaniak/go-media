@@ -1,6 +1,6 @@
-# go-media developer targets. CI/compare-gate use pinned ffmpeg 9.0.2 (scripts/install-ffmpeg.sh).
+# go-media developer targets. CI/compare-gate use pinned ffmpeg 9.1 (scripts/install-ffmpeg.sh).
 # Local compare uses ffmpeg on PATH when present (see scripts/ffmpeg-path.sh).
-FFMPEG_VERSION ?= 9.0.2
+FFMPEG_VERSION ?= 9.1
 FFMPEG_DIR ?= $(HOME)/ffmpeg-$(FFMPEG_VERSION)
 COMPARE_REPORT_SITE ?= test/compare/report_site
 COMPARE_SERVER_PORT ?= 8765

@@ -43,7 +43,7 @@ func makeFragMP4(t *testing.T, ffmpeg, dir string, seconds int, trailer bool) st
 		"-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-c:a", "aac",
 		"-movflags", flags, out)
 	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Skipf("ffmpeg: %v %s", err, b)
+		t.Fatalf("ffmpeg failed to build %s: %v %s", out, err, b)
 	}
 	return out
 }
@@ -52,7 +52,7 @@ func ffprobeDuration(t *testing.T, path string) float64 {
 	t.Helper()
 	out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path).Output()
 	if err != nil {
-		t.Skipf("ffprobe: %v", err)
+		t.Fatalf("ffprobe failed on %s: %v", path, err)
 	}
 	v, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 	if err != nil {
@@ -82,7 +82,7 @@ func probeCost(t *testing.T, path string) (float64, *countingReader) {
 func TestFragmentDurationDoesNotScaleWithLength(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	dir := t.TempDir()
 	for _, trailer := range []bool{true, false} {

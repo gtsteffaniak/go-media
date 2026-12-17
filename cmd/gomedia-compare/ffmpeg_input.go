@@ -10,7 +10,7 @@ import (
 )
 
 // ffmpegThumbInput returns a path ffmpeg can decode for thumbnail extraction.
-// Pinned ffmpeg 9.0.2 segfaults on MPEG-TS demux in this environment; we demux
+// Pinned ffmpeg 9.1 segfaults on MPEG-TS demux in this environment; we demux
 // with go-media and pass elementary video. Minimal synth HEIC containers use
 // display-aligned sidecar JPEGs for synth HEIC/HEIF fixtures.
 func ffmpegThumbInput(assetPath, assetID string) (input string, cleanup func(), err error) {

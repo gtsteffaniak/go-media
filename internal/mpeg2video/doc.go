@@ -3,6 +3,6 @@
 // ErrUnsupportedProfile and should fall back to ffmpeg.
 //
 // The implementation is adapted from github.com/32bitkid/mpeg (MIT), rewritten
-// for go-media error types and the thumbnail pipeline; ffmpeg 9.0.2 is the
+// for go-media error types and the thumbnail pipeline; ffmpeg 9.1 is the
 // behavioural reference for tests. See THIRD_PARTY.md.
 package mpeg2video

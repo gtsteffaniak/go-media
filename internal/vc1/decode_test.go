@@ -20,7 +20,7 @@ func TestDecodeKeyframe360x288(t *testing.T) {
 	if pic.Width != 360 || pic.Height != 288 {
 		t.Fatalf("size %dx%d", pic.Width, pic.Height)
 	}
-	// Golden hashes are of ffmpeg 9.0.2's decode of the same frame
+	// Golden hashes are of ffmpeg 9.1's decode of the same frame
 	// (-pix_fmt yuv420p rawvideo); the decoder is bit-exact with it.
 	crop := func(p []byte, stride, w, h int) []byte {
 		out := make([]byte, 0, w*h)

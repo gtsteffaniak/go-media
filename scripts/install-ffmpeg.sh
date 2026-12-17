@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=ffmpeg-path.sh
 source "$SCRIPT_DIR/ffmpeg-path.sh"
 
-VERSION="${1:-${FFMPEG_VERSION:-9.0.2}}"
+VERSION="${1:-${FFMPEG_VERSION:-9.1}}"
 DEST="${2:-${FFMPEG_INSTALL_DIR:-$HOME/ffmpeg-$VERSION}}"
 export FFMPEG_DIR="${FFMPEG_DIR:-$DEST}"
 

@@ -39,7 +39,7 @@ func hevcMP4Fixture(t *testing.T) string {
 		"-i", clip, "-t", "2", "-vf", "scale=640:360", "-c:v", "libx265", "-tag:v", "hvc1",
 		"-pix_fmt", "yuv420p", "-x265-params", "keyint=30:min-keyint=30", "-an", path).CombinedOutput()
 	if err != nil {
-		t.Skip("ffmpeg libx265: ", string(out))
+		t.Fatalf("ffmpeg libx265 failed to build the HEVC fixture: %v: %s", err, out)
 	}
 	return path
 }

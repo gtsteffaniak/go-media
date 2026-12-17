@@ -93,7 +93,7 @@
       <h2>Subtitles</h2>
       <p class="hint">
         The <code>subtitles</code> check (Data tab) compares the track list, codec, language and cue count.
-        These two compare the WebVTT <strong>text</strong> byte for byte with ffmpeg 9.0.2:
+        These two compare the WebVTT <strong>text</strong> byte for byte with ffmpeg 9.1:
         <code>subtitle_extract</code> converts every embedded text track and sidecar file and must equal
         <code>ffmpeg -map 0:s:N -f webvtt</code>; <code>subtitle_window</code> reads a time window with
         <code>media.ExtractEmbeddedSubtitleWindow</code> and must equal go-ffmpeg's

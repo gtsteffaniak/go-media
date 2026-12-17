@@ -66,7 +66,7 @@ func ffmpegYAt(t *testing.T, path string, ms int64, w, h int) []byte {
 	t.Helper()
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("no ffmpeg")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	out := filepath.Join(t.TempDir(), "ff.yuv")
 	sel := fmt.Sprintf("select=gte(t\\,%.3f)", float64(ms)/1000-0.0005)

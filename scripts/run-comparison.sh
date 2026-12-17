@@ -7,7 +7,7 @@ REPORT="$ROOT/test/compare/report_site"
 # shellcheck source=ffmpeg-path.sh
 source "$ROOT/scripts/ffmpeg-path.sh"
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-9.0.2}"
+FFMPEG_VERSION="${FFMPEG_VERSION:-9.1}"
 # Local compare: prefer PATH (see find_ffmpeg_bindir). Gate pins $HOME/ffmpeg-$VERSION.
 if [[ "${COMPARE_GATE:-}" == "1" ]]; then
 	export FFMPEG_DIR="${FFMPEG_DIR:-$HOME/ffmpeg-$FFMPEG_VERSION}"

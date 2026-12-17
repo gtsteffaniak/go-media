@@ -258,7 +258,7 @@ func lower(c byte) byte {
 	return c
 }
 
-// webvttReplace is ffmpeg 9.0.2's webvtt_tag_replace table, tried in order.
+// webvttReplace is ffmpeg 9.1's webvtt_tag_replace table, tried in order.
 var webvttReplace = [][2]string{
 	{"{", "\\{{}"}, {"\\", "\\\u2060"},
 	{"&gt;", ">"}, {"&lt;", "<"},
@@ -266,7 +266,7 @@ var webvttReplace = [][2]string{
 	{"&amp;", "&"}, {"&nbsp;", "\\h"},
 }
 
-// webvttValidTags is ffmpeg 9.0.2's webvtt_valid_tags table. A tag matches
+// webvttValidTags is ffmpeg 9.1's webvtt_valid_tags table. A tag matches
 // when its name starts with the entry (strncmp over the entry's length), so
 // classed tags such as <i.loud> count as <i>, and so does any tag whose name
 // merely begins with i, b or u.
@@ -277,7 +277,7 @@ var webvttValidTags = [][2]string{
 }
 
 // WebVTTToASS converts a WebVTT cue payload to ASS text, porting ffmpeg
-// 9.0.2's webvtt_event_to_ass. startMs and endMs are the cue's start and
+// 9.1's webvtt_event_to_ass. startMs and endMs are the cue's start and
 // end time in milliseconds.
 //
 //   - Tags whose name starts with i, b or u (with or without classes) become
@@ -286,14 +286,15 @@ var webvttValidTags = [][2]string{
 //     closing ">" ends the cue text.
 //   - Inline cue timestamps (<00:01.500>) strictly inside the cue and in
 //     increasing order split the text into {\kf} karaoke segments, which the
-//     WebVTT encoder then drops; other timestamps are dropped like tags.
+//     WebVTT encoder turns back into inline timestamps from ffmpeg 9.1 on;
+//     other timestamps are dropped like tags.
 //   - The entities &gt; &lt; &amp; &lrm; &rlm; and &nbsp; are decoded; others
 //     stay literal. A "{" becomes "\{{}" and a "\" gets a U+2060 word joiner
 //     after it, which then appear literally in the WebVTT output.
 //
 // Version note: ffmpeg 7.1 only recognised exact <i>, <b> and <u> tags
 // (classed tags were dropped) and had no karaoke timing; go-media follows
-// 9.0.2, the version the golden tests pin.
+// 9.1, the version the golden tests pin.
 func WebVTTToASS(p string, startMs, endMs int64) string {
 	if i := strings.IndexByte(p, 0); i >= 0 {
 		p = p[:i]
@@ -362,7 +363,7 @@ func WebVTTToASS(p string, startMs, endMs int64) string {
 	return buf.String()
 }
 
-// readCueTimestamp ports ffmpeg 9.0.2's read_cue_timestamp: body must be
+// readCueTimestamp ports ffmpeg 9.1's read_cue_timestamp: body must be
 // only digits, colons and periods, start with a digit, parse as a WebVTT
 // timestamp, lie strictly inside (cueStart, cueEnd) and come after prevTs.
 func readCueTimestamp(body string, cueStart, cueEnd, prevTs int64) (int64, bool) {

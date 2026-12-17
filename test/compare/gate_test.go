@@ -15,11 +15,11 @@ func TestComparisonGate(t *testing.T) {
 	root := filepath.Join("..", "..")
 	ffmpegDir := os.Getenv("FFMPEG_DIR")
 	if ffmpegDir == "" {
-		ffmpegDir = filepath.Join(os.Getenv("HOME"), "ffmpeg-9.0.2")
+		ffmpegDir = filepath.Join(os.Getenv("HOME"), "ffmpeg-9.1")
 	}
 	ffmpeg := filepath.Join(ffmpegDir, "ffmpeg")
 	if _, err := os.Stat(ffmpeg); err != nil {
-		t.Skip("pinned ffmpeg not installed; run make ffmpeg")
+		t.Fatalf("pinned ffmpeg is required but %s is missing: %v (run make ffmpeg)", ffmpeg, err)
 	}
 	cmd := exec.Command("bash", "scripts/run-comparison.sh")
 	cmd.Dir = root

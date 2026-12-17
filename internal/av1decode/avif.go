@@ -143,7 +143,7 @@ func grayToThumb(src *image.Gray, rng yuv.Range) *h264.ThumbYCbCr {
 //
 // Chroma is the BT.601 transform of the rounded mean RGB of each 2×2 block
 // (fewer pixels on odd edges). ffmpeg never takes this route, since it
-// decodes AVIF to YUV natively; measured against ffmpeg 9.0.2 RGB output on
+// decodes AVIF to YUV natively; measured against ffmpeg 9.1 RGB output on
 // 1080p stills, the box average lowers the mean absolute RGB error versus
 // top-left sampling (10-bit: 0.505 → 0.465; rotated: 0.541 → 0.500).
 func rgbToThumb(img image.Image) *h264.ThumbYCbCr {

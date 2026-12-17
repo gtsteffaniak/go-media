@@ -82,7 +82,7 @@ func assertUnsup(t *testing.T, err error, want string) {
 func TestUnsupportedReasonCodecs(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	src := []string{"-f", "lavfi", "-i", "testsrc2=s=96x64:r=10:d=1"}
 	cases := []struct {
@@ -98,7 +98,7 @@ func TestUnsupportedReasonCodecs(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "v.mp4")
 			args := append(append([]string{"-v", "error"}, src...), c.args...)
 			if b, err := exec.Command(ffmpeg, append(args, out)...).CombinedOutput(); err != nil {
-				t.Skipf("encoder unavailable: %v %s", err, b)
+				t.Fatalf("ffmpeg failed to encode %s: %v %s", c.name, err, b)
 			}
 			data, err := os.ReadFile(out)
 			if err != nil {

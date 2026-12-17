@@ -25,7 +25,7 @@ const (
 	seedWMV3SHA256   = "3aac947c163d24b4aa136f15cd842a7f18f96ba2ec38969841dcf6c31c4e2684"
 
 	// referenceSoundboardHEIC is a real iPhone-style HEVC-primary still (irot metadata).
-	// Pinned because ffmpeg 9.0.2 has no HEIF muxer (same pattern as WMV3).
+	// Pinned because ffmpeg 9.1 has no HEIF muxer (same pattern as WMV3).
 	referenceSoundboardHEIC    = "reference_soundboard.heic"
 	referenceSoundboardHEICSHA = "eca52795e2acb6123f40ef47b59611f1c4d20762bfff443ac929a47800a11a49"
 
@@ -36,7 +36,7 @@ const (
 
 	// referenceAVIFIrotImir is the seed frame (t=2s, 320×180) encoded by
 	// avifenc 1.2.1 with irot=1 and imir axis 0 (display: transpose). Pinned
-	// because ffmpeg 9.0.2 cannot write irot/imir into AVIF.
+	// because ffmpeg 9.1 cannot write irot/imir into AVIF.
 	referenceAVIFIrotImir    = "avif/irot1_imir0.avif"
 	referenceAVIFIrotImirSHA = "95c62f0e77003cb5b032a0b37bf7e33927bbb53beb66fa9d3a05d38f6892dd16"
 )

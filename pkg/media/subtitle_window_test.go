@@ -110,7 +110,7 @@ func TestExtractEmbeddedSubtitleWindowMatchesGoFFmpeg(t *testing.T) {
 		break
 	}
 	if encodeErr != nil {
-		t.Skipf("cannot build a test video: %v", encodeErr)
+		t.Fatalf("cannot build a test video with %s: %v", ff, encodeErr)
 	}
 	f, err := os.Open(path)
 	if err != nil {

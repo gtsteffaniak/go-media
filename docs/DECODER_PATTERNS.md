@@ -35,4 +35,4 @@ Default thumbnail mode: **keyframe at or before** seek time (one IRAP/IDR decode
 
 ## Compare gate
 
-Fixtures transcoded from `test/data/reference_1080_10s.mp4` via ffmpeg (`cmd/gomedia-compare/generate.go`). Thumbnail checks compare PSNR/SSIM and **timing** vs ffmpeg 9.0.2 with `expectations.json` `timingGate` (50% max regression tier 2).
+Fixtures transcoded from `test/data/reference_1080_10s.mp4` via ffmpeg (`cmd/gomedia-compare/generate.go`). Thumbnail checks compare PSNR/SSIM and **timing** vs ffmpeg 9.1 with `expectations.json` `timingGate` (50% max regression tier 2).

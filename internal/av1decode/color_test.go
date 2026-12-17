@@ -11,7 +11,7 @@ import (
 
 // TestSequenceColorBT709Full decodes a BT.709 full-range keyframe and checks the
 // thumbnail is tagged from color_config and converts to within a few code
-// values of ffmpeg's RGB (sidecar made with ffmpeg 9.0.2 default swscale flags, -pix_fmt rgb24).
+// values of ffmpeg's RGB (sidecar made with ffmpeg 9.1 default swscale flags, -pix_fmt rgb24).
 func TestSequenceColorBT709Full(t *testing.T) {
 	sample := readAV1(t, "tu_bt709_full.obu")
 	th, err := DecodeSampleCached(nil, sample, FrameLimits{})

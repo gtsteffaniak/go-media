@@ -12,18 +12,25 @@ import (
 )
 
 // LiveFFmpeg returns the path of the ffmpeg on PATH for tests that diff
-// go-media against a live ffmpeg, or skips t when there is none or when its
-// first "ffmpeg -version" line differs from the one recorded in
-// versionFile (testdata/subtitle-ffmpeg-version.txt, written by
-// testdata/gen-subtitles.sh). Subtitle output changes between ffmpeg
-// releases (7.1 and 9.0 differ on WebVTT tags and on ASS events with
+// go-media against a live ffmpeg. It fails t when there is no ffmpeg or
+// ffprobe, or when ffmpeg's first "ffmpeg -version" line differs from the
+// one recorded in versionFile (testdata/subtitle-ffmpeg-version.txt,
+// written by testdata/gen-subtitles.sh); the failure names the binary,
+// what was found and what was expected. Subtitle output changes between
+// ffmpeg releases (7.1 and 9.0 differ on WebVTT tags and on ASS events with
 // non-positive durations), so only the version the goldens pin is a valid
-// reference; the golden tests run regardless.
+// reference; the golden tests run regardless. Install the pinned build with
+// scripts/install-ffmpeg.sh.
 func LiveFFmpeg(t testing.TB, versionFile string) string {
 	t.Helper()
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("live ffmpeg comparison skipped: ffmpeg not on PATH")
+		t.Fatalf("ffmpeg is required for the live ffmpeg comparison but was not found on PATH: %v (install the pinned build with scripts/install-ffmpeg.sh)", err)
+	}
+	if fp, err := exec.LookPath("ffprobe"); err != nil {
+		t.Fatalf("ffprobe is required for the live ffmpeg comparison but was not found on PATH: %v (install the pinned build with scripts/install-ffmpeg.sh)", err)
+	} else if _, err := exec.Command(fp, "-version").Output(); err != nil {
+		t.Fatalf("ffprobe at %s is required for the live ffmpeg comparison but does not run: %v", fp, err)
 	}
 	want, err := os.ReadFile(versionFile)
 	if err != nil {
@@ -31,12 +38,12 @@ func LiveFFmpeg(t testing.TB, versionFile string) string {
 	}
 	out, err := exec.Command(ff, "-version").Output()
 	if err != nil {
-		t.Skipf("live ffmpeg comparison skipped: %s -version: %v", ff, err)
+		t.Fatalf("ffmpeg at %s is required for the live ffmpeg comparison but running it with -version failed: %v", ff, err)
 	}
 	first, _, _ := strings.Cut(string(out), "\n")
 	got, w := strings.TrimSpace(first), strings.TrimSpace(string(want))
 	if got != w {
-		t.Skipf("live ffmpeg comparison skipped: %s is %q but the goldens were made with %q (scripts/install-ffmpeg.sh installs it)", ff, got, w)
+		t.Fatalf("ffmpeg at %s is %q, but the live ffmpeg comparison needs the pinned %q (scripts/install-ffmpeg.sh installs it)", ff, got, w)
 	}
 	return ff
 }

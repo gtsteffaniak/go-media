@@ -19,7 +19,7 @@ import (
 func TestFragmentedH264MatchesFFmpeg(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not installed")
+		t.Fatalf("ffmpeg is required but not on PATH: %v", err)
 	}
 	cases := []struct {
 		name string
@@ -38,7 +38,7 @@ func TestFragmentedH264MatchesFFmpeg(t *testing.T) {
 			args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=8",
 				"-c:v", "libx264", "-g", "25", "-keyint_min", "25"}, c.args...)
 			if out, err := exec.Command(ffmpeg, append(args, src)...).CombinedOutput(); err != nil {
-				t.Skipf("encode: %v %s", err, out)
+				t.Fatalf("ffmpeg failed to encode %s: %v %s", c.name, err, out)
 			}
 			data, err := os.ReadFile(src)
 			if err != nil {
