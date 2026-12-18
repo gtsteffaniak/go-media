@@ -9,7 +9,6 @@ require (
 	github.com/gen2brain/h265 v0.3.3
 	github.com/gen2brain/jxl v0.2.3
 	github.com/gen2brain/vpx v0.4.1
-	github.com/gtsteffaniak/go-vpx v1.0.1
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
