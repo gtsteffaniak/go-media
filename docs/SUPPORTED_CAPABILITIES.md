@@ -107,9 +107,11 @@ MP4 sample entries (AV1, ProRes, PCM, AC-3, E-AC-3, Opus, FLAC) and MKV codec ID
 
 ## Tags (metadata)
 
-**API:** `ReadTags()`  
+**API:** `ReadTags()`
 
-**ffmpeg equivalent:** `ffprobe -show_entries format_tags` (and stream tags where applicable); ID3/Vorbis via same sources as [dhowden/tag](https://github.com/dhowden/tag)
+The internal readers limit an ID3 tag, the Ogg header scan, or the combined selected FLAC and MP4 metadata payloads to 32 MiB. ID3 text and lyrics frames over 1 MiB and compressed or encrypted frames are skipped. Large media payloads outside metadata can be skipped by offset.
+
+**ffmpeg equivalent:** `ffprobe -show_entries format_tags` (and stream tags where applicable); ID3/Vorbis via internal tag readers
 
 | Tag system | Containers / files | Status | Notes |
 |------------|-------------------|:------:|-------|
