@@ -59,14 +59,42 @@ func keyframeHeader(w, h int) []byte {
 // TestOversizedFrameRejected checks that a key frame header declaring more
 // than MaxDimension is refused before any frame buffer is allocated.
 func TestOversizedFrameRejected(t *testing.T) {
-	d, err := NewFrameDecoder()
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := NewFrameDecoder()
 	defer d.Close()
-	_, err = d.DecodeFramePicture(keyframeHeader(32768, 32768))
+	_, err := d.DecodeFramePicture(keyframeHeader(32768, 32768))
 	var pe *errs.ProfileError
 	if !errors.As(err, &pe) {
 		t.Fatalf("want profile error for 32768x32768 frame, got %v", err)
+	}
+}
+
+func TestPacketLimits(t *testing.T) {
+	if err := checkPacket(keyframeHeader(8192, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	// Two ten-byte headers, followed by the superframe index.
+	packet := append(keyframeHeader(64, 64)[:10], keyframeHeader(64, 8193)[:10]...)
+	packet = append(packet, 0xc1, 10, 10, 0xc1)
+	var intra, inter bitWriter
+	intra.put(0x85, 8) // invisible, error resilient
+	intra.put(1, 1)
+	intra.put(0x498342, 24)
+	intra.put(0xff, 8)
+	inter.put(0x87, 8)   // visible, error resilient
+	inter.put(0, 8+12+3) // no inherited size
+	for _, w := range []*bitWriter{&intra, &inter} {
+		w.put(8192, 16)
+		w.put(63, 16)
+	}
+	for _, b := range [][]byte{packet, intra.b, inter.b, keyframeHeader(8193, 64), {0x92}} {
+		var pe *errs.ProfileError
+		if err := checkPacket(b); !errors.As(err, &pe) {
+			t.Fatalf("%x: %v", b, err)
+		}
+	}
+	for _, b := range [][]byte{nil, {0xc1}, {0x82}, {0xc0, 255, 0xc0}} {
+		if err := checkPacket(b); !errors.Is(err, errs.Corrupt) {
+			t.Fatalf("%x: %v", b, err)
+		}
 	}
 }

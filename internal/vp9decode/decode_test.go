@@ -32,6 +32,7 @@ func TestVP9PictureAtSeekWebM(t *testing.T) {
 	if pic == nil {
 		t.Fatal("no picture")
 	}
+	defer pic.Release()
 	if pic.Width < 16 || pic.Height < 16 {
 		t.Fatalf("unexpected size %dx%d", pic.Width, pic.Height)
 	}
@@ -82,11 +83,19 @@ func TestVP9KeyframeSnapDefault(t *testing.T) {
 	if err != nil || snapped == nil {
 		t.Fatalf("snapped: %v", err)
 	}
+	defer snapped.Release()
 	first, err := matroska.VP9PictureAtSeek(f, st.Size(), hdr, 0.001, true)
 	if err != nil || first == nil {
 		t.Fatalf("first: %v", err)
 	}
-	if string(snapped.Y) != string(first.Y) {
-		t.Fatal("default seek did not return the first keyframe")
+	defer first.Release()
+	if snapped.Width != first.Width || snapped.Height != first.Height {
+		t.Fatal("size mismatch")
+	}
+	for y := range first.Height {
+		a, b := y*snapped.Stride[0], y*first.Stride[0]
+		if string(snapped.Data[0][a:a+first.Width]) != string(first.Data[0][b:b+first.Width]) {
+			t.Fatal("default seek did not return the first keyframe")
+		}
 	}
 }

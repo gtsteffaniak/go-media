@@ -3,22 +3,21 @@ package vp9decode
 import (
 	"image"
 
-	"github.com/gtsteffaniak/go-vpx/pkg/govpx"
 	"golang.org/x/image/draw"
 )
 
-func yuv420BT601LimitedToRGBA(dst *image.RGBA, p *govpx.Image) {
+func yuv420BT601LimitedToRGBA(dst *image.RGBA, p *Picture) {
 	w, h := p.Width, p.Height
 	dx0 := dst.Bounds().Min.X
 	dy0 := dst.Bounds().Min.Y
 	for y := 0; y < h; y++ {
-		yOff := y * p.YStride
-		uvRow := (y / 2) * p.UStride
+		yOff := y * p.Stride[0]
+		uvRow := y / 2
 		dstRow := (dy0 + y) * dst.Stride
 		for x := 0; x < w; x++ {
-			yy := float64(p.Y[yOff+x]) - 16
-			cb := float64(p.U[uvRow+x/2]) - 128
-			cr := float64(p.V[uvRow+x/2]) - 128
+			yy := float64(p.Data[0][yOff+x]) - 16
+			cb := float64(p.Data[1][uvRow*p.Stride[1]+x/2]) - 128
+			cr := float64(p.Data[2][uvRow*p.Stride[2]+x/2]) - 128
 			r := clamp8(1.164*yy + 1.596*cr)
 			g := clamp8(1.164*yy - 0.391*cb - 0.813*cr)
 			b := clamp8(1.164*yy + 2.018*cb)
@@ -42,7 +41,7 @@ func clamp8(v float64) byte {
 }
 
 // PictureRGBA converts a decoded VP9 frame to RGBA (BT.601 limited, as ffmpeg).
-func PictureRGBA(p *govpx.Image) *image.RGBA {
+func PictureRGBA(p *Picture) *image.RGBA {
 	if p == nil {
 		return nil
 	}
@@ -52,7 +51,7 @@ func PictureRGBA(p *govpx.Image) *image.RGBA {
 }
 
 // PictureRGBAScaled downscales then converts to RGBA.
-func PictureRGBAScaled(p *govpx.Image, maxW, maxH, _ int) *image.RGBA {
+func PictureRGBAScaled(p *Picture, maxW, maxH, _ int) *image.RGBA {
 	rgba := PictureRGBA(p)
 	if rgba == nil {
 		return nil

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-01T03:20:45Z",
-  "gitHead": "208a70b4ebec463c99ccecefdc69f7c8d35a37a1",
-  "profileSha256": "bfdf3a79a77f466479ee1ff515d8acad17971628f7ced59c320812a65f8fb80c",
+  "generatedAt": "2026-12-18T17:37:40Z",
+  "gitHead": "f61fe5fad16041cbe96823cac4147458b857efb4",
+  "profileSha256": "f166b31c79a68baecab5d20f499c4c24472aae90fbf72f615002cc4fdc7b16ce",
   "workloads": [
     "internal/thumb BenchmarkMJPEGSmall/Large",
     "internal/thumb BenchmarkMP4H264Large",
