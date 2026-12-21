@@ -45,7 +45,3 @@ Thumbnail AV1 decode uses **[gen2brain/gav1d](https://github.com/gen2brain/gav1d
 - AVIF stills and grids via `avif.DecodeColor`, with film grain applied.
 
 10/12-bit output is down-converted to 8-bit YCbCr for JPEG/WebP thumbs.
-
-## ID3 genres
-
-The ID3 genre table in `internal/tagread/genres.go` comes from [dhowden/tag](https://github.com/dhowden/tag/blob/3d75831295e8/id3v2.go) at 3d75831295e8. See [the BSD-2-Clause license](internal/tagread/LICENSE) and THIRD_PARTY_NOTICES.md for redistribution terms.

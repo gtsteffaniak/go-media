@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	github.com/abema/go-mp4 v1.8.0
+	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/gen2brain/gav1d v0.4.1
 	github.com/gen2brain/h265 v0.3.3
 	github.com/gen2brain/jxl v0.2.3
