@@ -167,7 +167,7 @@ func (m *reader) frames(v byte, b []byte, unsync bool) error {
 			m.Tags.Year = year(text(enc, p))
 		case "TRK", "TRCK":
 			s, _, _ := strings.Cut(text(enc, p), "/")
-			m.Tags.Track, _ = strconv.Atoi(s)
+			m.Tags.Track, _ = strconv.Atoi(strings.TrimSpace(s))
 		case "TCO", "TCON":
 			m.Tags.Genre = genre(text(enc, p))
 		case "USLT", "ULT":

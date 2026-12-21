@@ -47,7 +47,7 @@ func TestID3Frames(t *testing.T) {
 		}
 		frame("TT2", "TIT2", "\x01\xff\xfeA\x00")
 		frame("TP1", "TPE1", "\x00Caf\xe9")
-		frame("TRK", "TRCK", "\x033/12")
+		frame("TRK", "TRCK", "\x03 3 / 12")
 		frame("ULT", "USLT", "\x03eng\x00 song ")
 		frame("PIC", "APIC", map[bool]string{true: "\x00PNG\x03\x00art", false: "\x00image/png\x00\x03\x00art"}[v == 2])
 		b := append([]byte{'I', 'D', '3', v, 0, 0, 0, 0, 0, byte(len(body))}, body...)
