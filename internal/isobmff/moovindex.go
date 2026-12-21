@@ -302,6 +302,11 @@ func indexTrak(r io.ReaderAt, size, start, end int64) (trackIndex, error) {
 				}
 				return tr.parseMdhd(b)
 			case "hdlr":
+				// Only mdia/hdlr identifies the media type. QuickTime also
+				// stores data handlers inside minf; those must not replace it.
+				if depth != 1 {
+					return nil
+				}
 				b, err := readPayload(r, s, min(e, s+12), 12)
 				if err != nil {
 					return err
