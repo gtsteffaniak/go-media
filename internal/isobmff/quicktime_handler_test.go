@@ -7,12 +7,14 @@ import (
 
 func TestQuickTimeMinfDataHandlerDoesNotOverrideVideoRotation(t *testing.T) {
 	quarter := [9]int32{0, -0x10000, 0, 0x10000, 0, 0, 0, 0, 0x40000000}
+	half := [9]int32{-0x10000, 0, 0, 0, -0x10000, 0, 0, 0, 0x40000000}
 	for _, tc := range []struct {
-		name string
+		name   string
 		matrix [9]int32
-		want int
+		want   int
 	}{
-		{"rotated", quarter, 90},
+		{"quarter turn", quarter, 90},
+		{"half turn", half, 180},
 		{"unrotated", identityMatrix, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -36,10 +38,20 @@ func TestQuickTimeMinfDataHandlerDoesNotOverrideVideoRotation(t *testing.T) {
 	}
 }
 
-func TestQuickTimeMinfHandlerWithoutMediaHandlerIsNotVideo(t *testing.T) {
-	mdia := synthBox("mdia", synthBox("minf", synthBox("hdlr", u32s(0, 0), []byte("vide"), u32s(0, 0, 0))))
-	data := synthBox("moov", synthBox("trak", mdia))
-	if rot, ok := VideoRotation(bytes.NewReader(data), int64(len(data))); ok {
-		t.Fatalf("VideoRotation = (%d, true), want no video handler", rot)
+func TestQuickTimeNonMediaHandlersDoNotIdentifyVideo(t *testing.T) {
+	minf := synthBox("minf", synthBox("hdlr", u32s(0, 0), []byte("vide"), u32s(0, 0, 0)))
+	for _, tc := range []struct {
+		name      string
+		container []byte
+	}{
+		{"nested data handler", synthBox("mdia", minf)},
+		{"first-level non-media container", minf},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := synthBox("moov", synthBox("trak", tc.container))
+			if rot, ok := VideoRotation(bytes.NewReader(data), int64(len(data))); ok {
+				t.Fatalf("VideoRotation = (%d, true), want no video handler", rot)
+			}
+		})
 	}
 }
