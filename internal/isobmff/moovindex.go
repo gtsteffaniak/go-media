@@ -278,8 +278,8 @@ func indexMoov(r io.ReaderAt, size, start, end int64, only int) (*movieIndex, er
 
 func indexTrak(r io.ReaderAt, size, start, end int64) (trackIndex, error) {
 	tr := trackIndex{st: sampleTable{r: r, size: size}}
-	var visit func(ps, pe int64, depth int) error
-	visit = func(ps, pe int64, depth int) error {
+	var visit func(ps, pe int64, depth int, parent [4]byte) error
+	visit = func(ps, pe int64, depth int, parent [4]byte) error {
 		return walkBoxes(r, size, ps, pe, func(typ [4]byte, s, e int64) error {
 			switch string(typ[:]) {
 			case "mdia", "minf", "stbl":
@@ -287,7 +287,7 @@ func indexTrak(r io.ReaderAt, size, start, end int64) (trackIndex, error) {
 				if depth+1 > maxTrakContainerDepth {
 					return errs.Unsup("mp4 index", "trak nesting too deep")
 				}
-				return visit(s, e, depth+1)
+				return visit(s, e, depth+1, typ)
 			case "tkhd":
 				// Read only through the matrix (88 bytes for version 1).
 				b, err := readPayload(r, s, min(e, s+88), 88)
@@ -302,6 +302,11 @@ func indexTrak(r io.ReaderAt, size, start, end int64) (trackIndex, error) {
 				}
 				return tr.parseMdhd(b)
 			case "hdlr":
+				// Only mdia/hdlr identifies the media type. QuickTime also
+				// stores data handlers inside minf; those must not replace it.
+				if depth != 1 || string(parent[:]) != "mdia" {
+					return nil
+				}
 				b, err := readPayload(r, s, min(e, s+12), 12)
 				if err != nil {
 					return err
@@ -327,7 +332,7 @@ func indexTrak(r io.ReaderAt, size, start, end int64) (trackIndex, error) {
 			return nil
 		})
 	}
-	if err := visit(start, end, 0); err != nil {
+	if err := visit(start, end, 0, [4]byte{}); err != nil {
 		return tr, err
 	}
 	if len(tr.deferred) > 0 {
