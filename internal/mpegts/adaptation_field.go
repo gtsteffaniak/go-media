@@ -130,7 +130,7 @@ func newAdaptationExt(br bitreader.BitReader) (*AdaptationExt, uint32, error) {
 	}
 	if remainLength > 0 {
 		if _, err := io.CopyN(io.Discard, br, int64(remainLength)); err != nil {
-			return nil, 0, io.ErrUnexpectedEOF
+			return nil, 0, adaptationReadError(err)
 		}
 	}
 
@@ -252,7 +252,10 @@ func newAdaptationField(br bitreader.BitReader) (*AdaptationField, uint32, error
 	if remainLength >= 1 && af.TransportPrivateDataFlag {
 		// Verify the child length before reading bytes outside this field.
 		length, err := br.Peek32(8)
-		if err != nil || length+1 > remainLength {
+		if err != nil {
+			return nil, 0, adaptationReadError(err)
+		}
+		if length+1 > remainLength {
 			return nil, 0, io.ErrUnexpectedEOF
 		}
 		var parsedLength uint32
@@ -267,7 +270,10 @@ func newAdaptationField(br bitreader.BitReader) (*AdaptationField, uint32, error
 	}
 	if remainLength >= 1 && af.AdaptationFieldExtensionFlag {
 		length, err := br.Peek32(8)
-		if err != nil || length+1 > remainLength {
+		if err != nil {
+			return nil, 0, adaptationReadError(err)
+		}
+		if length+1 > remainLength {
 			return nil, 0, io.ErrUnexpectedEOF
 		}
 		var parsedLength uint32
@@ -280,9 +286,17 @@ func newAdaptationField(br bitreader.BitReader) (*AdaptationField, uint32, error
 	// Ignore stuffing without materializing an attacker-controlled buffer.
 	if remainLength > 0 {
 		if _, err := io.CopyN(io.Discard, br, int64(remainLength)); err != nil {
-			return nil, 0, io.ErrUnexpectedEOF
+			return nil, 0, adaptationReadError(err)
 		}
 	}
 
 	return &af, af.length, nil
+}
+
+// adaptationReadError distinguishes missing adaptation bytes from source errors.
+func adaptationReadError(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
 }
