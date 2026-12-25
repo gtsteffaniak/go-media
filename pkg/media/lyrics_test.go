@@ -21,3 +21,20 @@ func TestLyricsSidecarFormats(t *testing.T) {
 		})
 	}
 }
+
+func TestLyricsSidecarSkipsDeniedFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"song.yaml", "song.lrc"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644))
+	}
+
+	text, format, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"), func(path string) bool {
+		return filepath.Ext(path) != ".yaml"
+	})
+	require.True(t, ok)
+	require.Equal(t, "lrc", format)
+	require.Equal(t, "song.lrc", text)
+
+	_, _, ok = LyricsSidecar(filepath.Join(dir, "song.mp3"), func(string) bool { return false })
+	require.False(t, ok)
+}

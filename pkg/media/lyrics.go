@@ -23,12 +23,16 @@ func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
 }
 
 // LyricsSidecar reads a sidecar lyrics file next to mediaPath if present.
-func LyricsSidecar(mediaPath string) (string, string, bool) {
+// When allow is given, candidates it rejects are skipped without being read.
+func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (string, string, bool) {
 	dir := filepath.Dir(mediaPath)
 	base := filepath.Base(mediaPath)
 	name := strings.TrimSuffix(base, filepath.Ext(base))
 	for _, ext := range lyricsSidecarExts {
 		path := filepath.Join(dir, name+ext)
+		if len(allow) > 0 && allow[0] != nil && !allow[0](path) {
+			continue
+		}
 		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 15*1024*1024 {
 			continue
