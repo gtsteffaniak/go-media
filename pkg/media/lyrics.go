@@ -10,7 +10,7 @@ import (
 	"github.com/gtsteffaniak/go-media/internal/tagread"
 )
 
-var lyricsSidecarExts = []string{".elrc", ".lrc", ".srt", ".vtt"}
+var lyricsSidecarExts = []string{".yaml", ".yml", ".ttml", ".elrc", ".lrc", ".srt", ".vtt"}
 
 // LyricsFromReader returns embedded lyrics and a format hint ("embedded").
 func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
