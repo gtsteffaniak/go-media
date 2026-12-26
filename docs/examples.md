@@ -408,7 +408,8 @@ func inspect(f io.ReaderAt, size int64) (media.AudioInfo, error) {
 
 ```go
 func lyrics(path string) (string, error) {
-	// A sidecar next to the file wins: song.lrc, song.elrc, song.srt or song.vtt.
+	// A sidecar next to the file wins. The first usable one is returned, in this order:
+	// .yaml, .yml, .ttml, .elrc, .lrc, .srt, .vtt
 	if text, ext, ok := media.LyricsSidecar(path); ok {
 		log.Printf("lyrics from .%s sidecar", ext)
 		return text, nil
