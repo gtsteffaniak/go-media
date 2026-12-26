@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -13,6 +15,11 @@ import (
 )
 
 var lyricsSidecarExts = []string{".yaml", ".yml", ".ttml", ".elrc", ".lrc", ".srt", ".vtt"}
+
+// lyricsfileKey tells a lyricsfile apart from other YAML beside the media
+var lyricsfileKey = regexp.MustCompile(`(?m)^\x{FEFF}?(lines|plain):`)
+
+func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
 
 // LyricsFromReader returns embedded lyrics and a format hint ("embedded").
 func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
@@ -32,6 +39,9 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, for
 		if err != nil {
 			return false
 		}
+		if isYAML(ext) && !lyricsfileKey.Match(data) {
+			return false
+		}
 		if text = strings.TrimSpace(string(data)); text == "" {
 			return false
 		}
@@ -43,13 +53,17 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, for
 
 // HasLyricsSidecar is like LyricsSidecar but stops at the first non-space character.
 func HasLyricsSidecar(mediaPath string, allow ...func(path string) bool) (found bool) {
-	eachLyricsSidecar(mediaPath, allow, func(path, _ string) bool {
+	eachLyricsSidecar(mediaPath, allow, func(path, ext string) bool {
 		f, err := os.Open(path)
 		if err != nil {
 			return false
 		}
 		defer f.Close()
 		r := bufio.NewReader(f)
+		if isYAML(ext) {
+			found = lyricsfileKey.MatchReader(r)
+			return found
+		}
 		for !found {
 			c, _, err := r.ReadRune()
 			if err != nil {
@@ -68,7 +82,7 @@ func eachLyricsSidecar(mediaPath string, allow []func(path string) bool, use fun
 	name := strings.TrimSuffix(clean, filepath.Ext(clean))
 	for _, ext := range lyricsSidecarExts {
 		path := name + ext
-		if len(allow) > 0 && allow[0] != nil && !allow[0](path) {
+		if slices.ContainsFunc(allow, func(f func(string) bool) bool { return f != nil && !f(path) }) {
 			continue
 		}
 		info, err := os.Lstat(path)

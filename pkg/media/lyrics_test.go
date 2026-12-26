@@ -13,12 +13,16 @@ func TestLyricsSidecarFormats(t *testing.T) {
 	for _, format := range []string{"yaml", "yml", "ttml", "elrc", "lrc", "srt", "vtt"} {
 		t.Run(format, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "song."+format), []byte("hello\n"), 0o644))
+			content := "hi"
+			if format == "yaml" || format == "yml" {
+				content = "plain: hi"
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "song."+format), []byte(content+"\n"), 0o644))
 
 			text, got, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"))
 			require.True(t, ok)
 			require.Equal(t, format, got)
-			require.Equal(t, "hello", text)
+			require.Equal(t, content, text)
 		})
 	}
 }
@@ -59,5 +63,15 @@ func TestHasLyricsSidecarSplitWhitespace(t *testing.T) {
 
 	_, _, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"))
 	require.False(t, ok)
+	require.False(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
+}
+
+func TestLyricsSidecarSkipsOtherYAML(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.yml"), []byte("password: x\n"), 0o644))
+
+	text, _, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"))
+	require.False(t, ok)
+	require.Empty(t, text)
 	require.False(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
 }
