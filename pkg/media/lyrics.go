@@ -17,7 +17,7 @@ import (
 var lyricsSidecarExts = []string{".yaml", ".yml", ".ttml", ".elrc", ".lrc", ".srt", ".vtt"}
 
 // lyricsfileKey tells a lyricsfile apart from other YAML beside the media
-var lyricsfileKey = regexp.MustCompile(`(?m)^\x{FEFF}?(lines|plain):`)
+var lyricsfileKey = regexp.MustCompile(`(?m)^\x{FEFF}?(?:lines|plain|"(?:lines|plain)"|'(?:lines|plain)')[ \t]*:`)
 
 func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
 

@@ -75,3 +75,17 @@ func TestLyricsSidecarSkipsOtherYAML(t *testing.T) {
 	require.Empty(t, text)
 	require.False(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
 }
+
+func TestLyricsSidecarQuotedKeys(t *testing.T) {
+	for _, content := range []string{`"plain": Hello`, `'lines': []`} {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "song.yaml"), []byte(content), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("lower priority"), 0o644))
+
+		text, format, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"))
+		require.True(t, ok)
+		require.Equal(t, "yaml", format)
+		require.Equal(t, content, text)
+		require.True(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
+	}
+}
