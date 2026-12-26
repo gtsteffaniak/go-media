@@ -3,7 +3,6 @@
 package tagread
 
 import (
-	"bufio"
 	"io"
 	"strings"
 
@@ -112,7 +111,7 @@ func Inspect(r io.ReaderAt, size int64, id format.ID, withArt bool) (Audio, erro
 	case format.FLAC:
 		err = m.flac(r, size)
 	case format.OGG:
-		err = m.ogg(bufio.NewReader(io.NewSectionReader(r, 0, min(size, maxMetadata))))
+		err = m.oggWithLimit(r, size, maxMetadata)
 	case format.MP4:
 		err = m.mp4(r, size)
 	default:

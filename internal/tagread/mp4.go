@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"unicode/utf16"
 
 	mp4 "github.com/abema/go-mp4"
 	"github.com/gtsteffaniak/go-media/internal/errs"
@@ -96,20 +97,43 @@ func (m *reader) mp4(r io.ReaderAt, size int64) error {
 	return walk(0, size, "")
 }
 
+func mp4Text(class uint32, b []byte) (string, error) {
+	if class != 2 {
+		return string(b), nil
+	}
+	if len(b)%2 != 0 {
+		return "", errs.Corrupt
+	}
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = binary.BigEndian.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(units)), nil
+}
+
 func (m *reader) atom(name string, class uint32, b []byte) error {
+	var value string
+	switch name {
+	case "\xa9nam", "\xa9ART", "\xa9art", "\xa9alb", "\xa9gen", "\xa9day", "\xa9lyr":
+		var err error
+		value, err = mp4Text(class, b)
+		if err != nil {
+			return err
+		}
+	}
 	switch name {
 	case "\xa9nam":
-		m.Tags.Title = string(b)
+		m.Tags.Title = value
 	case "\xa9ART", "\xa9art":
-		m.Tags.Artist = string(b)
+		m.Tags.Artist = value
 	case "\xa9alb":
-		m.Tags.Album = string(b)
+		m.Tags.Album = value
 	case "\xa9gen":
-		m.Tags.Genre = string(b)
+		m.Tags.Genre = value
 	case "\xa9day":
-		m.Tags.Year = year(string(b))
+		m.Tags.Year = year(value)
 	case "\xa9lyr":
-		m.lyrics = string(b)
+		m.lyrics = value
 	case "trkn":
 		if len(b) < 4 {
 			return errs.Corrupt
