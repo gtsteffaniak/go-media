@@ -54,7 +54,7 @@ func probeMP4(r io.ReaderAt, size int64, info *ProbeInfo) (*ProbeInfo, error) {
 	info.Streams = mapStreams(fm.Streams())
 	subs := fm.SubtitleStreams()
 	info.HasArtwork = fm.HasAttachedCover()
-	// Video-only MP4 (e.g. MJPEG) often has no ilst; skip dhowden/tag when nothing needs it.
+	// Video-only MP4 (e.g. MJPEG) often has no ilst; skip tag parsing when nothing needs it.
 	if info.HasArtwork || len(subs) > 0 {
 		if tags, hasArt, hasLyrics, err := tagread.InspectTags(r, size, format.MP4); err == nil {
 			info.Tags = mapTags(tags)
