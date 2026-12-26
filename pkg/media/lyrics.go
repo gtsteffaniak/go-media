@@ -1,11 +1,12 @@
 package media
 
 import (
-	"bytes"
+	"bufio"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/gtsteffaniak/go-media/internal/sniff"
 	"github.com/gtsteffaniak/go-media/internal/tagread"
@@ -40,19 +41,21 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, for
 	return text, format, ok
 }
 
-// HasLyricsSidecar is like LyricsSidecar but stops at the first non-blank block.
+// HasLyricsSidecar is like LyricsSidecar but stops at the first non-space character.
 func HasLyricsSidecar(mediaPath string, allow ...func(path string) bool) (found bool) {
-	buf := make([]byte, 4096)
 	eachLyricsSidecar(mediaPath, allow, func(path, _ string) bool {
 		f, err := os.Open(path)
 		if err != nil {
 			return false
 		}
 		defer f.Close()
-		for !found && err == nil {
-			var n int
-			n, err = f.Read(buf)
-			found = len(bytes.TrimSpace(buf[:n])) > 0
+		r := bufio.NewReader(f)
+		for !found {
+			c, _, err := r.ReadRune()
+			if err != nil {
+				break
+			}
+			found = !unicode.IsSpace(c)
 		}
 		return found
 	})

@@ -51,3 +51,13 @@ func TestHasLyricsSidecar(t *testing.T) {
 	require.True(t, HasLyricsSidecar(song))
 	require.False(t, HasLyricsSidecar(song, func(string) bool { return false }))
 }
+
+func TestHasLyricsSidecarSplitWhitespace(t *testing.T) {
+	dir := t.TempDir()
+	blank := strings.Repeat(" ", 4095) + "\u3000"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.lrc"), []byte(blank), 0o644))
+
+	_, _, ok := LyricsSidecar(filepath.Join(dir, "song.mp3"))
+	require.False(t, ok)
+	require.False(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
+}
