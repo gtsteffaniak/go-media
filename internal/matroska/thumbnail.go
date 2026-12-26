@@ -126,6 +126,7 @@ func ThumbnailRGBA(r io.ReaderAt, size int64, h *Header, p ThumbnailParams) (*im
 		if err != nil || pic == nil {
 			return nil, false
 		}
+		defer pic.Release()
 		return vp9decode.PictureRGBAScaled(pic, p.MaxWidth, p.MaxHeight, p.Scaler), true
 	}
 	return decodeMJPEGSeek(frames, targetMs)

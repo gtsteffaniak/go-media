@@ -320,6 +320,7 @@ func decodeSource(r interface {
 				// Hand VP9 frames over as video YCbCr too, so JPEG output uses the
 				// shared YUV area downscaler instead of a full-frame RGB resize.
 				if pic, err := matroska.VP9PictureAtSeek(r, size, hdr, opt.SeekPercent, opt.Exact); err == nil && pic != nil {
+					defer pic.Release()
 					if ycc := vp9decode.PictureThumbYCbCr(pic); ycc != nil {
 						return ycc, "decode", nil
 					}
