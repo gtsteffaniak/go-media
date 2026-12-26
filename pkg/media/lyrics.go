@@ -5,21 +5,33 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/gtsteffaniak/go-media/internal/sniff"
 	"github.com/gtsteffaniak/go-media/internal/tagread"
+	"go.yaml.in/yaml/v3"
 )
 
 var lyricsSidecarExts = []string{".yaml", ".yml", ".ttml", ".elrc", ".lrc", ".srt", ".vtt"}
 
-// lyricsfileKey tells a lyricsfile apart from other YAML beside the media
-var lyricsfileKey = regexp.MustCompile(`(?m)^\x{FEFF}?(?:lines|plain|"(?:lines|plain)"|'(?:lines|plain)')[ \t]*:`)
-
 func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
+
+// isLyricsfile tells a lyricsfile apart from other YAML beside the media.
+func isLyricsfile(data []byte) bool {
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return false
+	}
+	pairs := doc.Content[0].Content
+	for i := 0; i < len(pairs); i += 2 {
+		if key := pairs[i].Value; key == "lines" || key == "plain" {
+			return true
+		}
+	}
+	return false
+}
 
 // LyricsFromReader returns embedded lyrics and a format hint ("embedded").
 func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
@@ -39,7 +51,7 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, for
 		if err != nil {
 			return false
 		}
-		if isYAML(ext) && !lyricsfileKey.Match(data) {
+		if isYAML(ext) && !isLyricsfile(data) {
 			return false
 		}
 		if text = strings.TrimSpace(string(data)); text == "" {
@@ -51,7 +63,7 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, for
 	return text, format, ok
 }
 
-// HasLyricsSidecar is like LyricsSidecar but stops at the first non-space character.
+// HasLyricsSidecar is like LyricsSidecar but stops at the first non-space character (except for YAML).
 func HasLyricsSidecar(mediaPath string, allow ...func(path string) bool) (found bool) {
 	eachLyricsSidecar(mediaPath, allow, func(path, ext string) bool {
 		f, err := os.Open(path)
@@ -61,7 +73,8 @@ func HasLyricsSidecar(mediaPath string, allow ...func(path string) bool) (found 
 		defer f.Close()
 		r := bufio.NewReader(f)
 		if isYAML(ext) {
-			found = lyricsfileKey.MatchReader(r)
+			data, err := io.ReadAll(r)
+			found = err == nil && isLyricsfile(data)
 			return found
 		}
 		for !found {
@@ -95,7 +108,7 @@ func eachLyricsSidecar(mediaPath string, allow []func(path string) bool, use fun
 	}
 }
 
-// HasLyrics reports embedded lyrics or a readable sidecar.
+// HasLyrics reports embedded lyrics or a sidecar found by HasLyricsSidecar.
 func HasLyrics(r io.ReaderAt, size int64, mediaPath string) bool {
 	if HasLyricsSidecar(mediaPath) {
 		return true

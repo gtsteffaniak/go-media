@@ -89,3 +89,16 @@ func TestLyricsSidecarQuotedKeys(t *testing.T) {
 		require.True(t, HasLyricsSidecar(filepath.Join(dir, "song.mp3")))
 	}
 }
+
+func TestIsLyricsfile(t *testing.T) {
+	for content, want := range map[string]bool{
+		"  plain: Hello":         true,
+		"{plain: Hello}":         true,
+		"notes: |\n  plain: x\n": false,
+		"meta: {lines: []}":      false,
+		"- plain: Hello":         false,
+		"plain: [unclosed":       false,
+	} {
+		require.Equal(t, want, isLyricsfile([]byte(content)), content)
+	}
+}

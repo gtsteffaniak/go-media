@@ -161,11 +161,11 @@ A candidate is skipped when:
 - is larger than 15 MiB
 - cannot be read
 - is empty or only whitespace
-- is YAML without a `lines:` or `plain:` key (bare or quoted) at the start of a line, so unrelated YAML beside the media is not returned as lyrics
+- is YAML that does not parse, or whose first document is not a mapping with a top-level `lines` or `plain` key, so unrelated YAML beside the media is not returned as lyrics
 
-`LyricsSidecar()` returns the file text with surrounding whitespace trimmed, plus the extension without its dot as the format hint. Sidecars are not parsed, validated or converted.
+`LyricsSidecar()` returns the file text with surrounding whitespace trimmed, plus the extension without its dot as the format hint. YAML is parsed only for the key check above. Sidecar text is otherwise not validated or converted.
 
-`HasLyricsSidecar()` applies the same rules but stops reading once it can answer: at the first non-space character, or for YAML at the first matching key.
+`HasLyricsSidecar()` applies the same rules but returns only whether one was found. YAML is read and parsed in full to verify it's a valid lyricsfile and no unrelated content, to allow fallback to another format. Other formats stop at the first non-space character
 
 Both functions accept optional `allow func(path string) bool` filters, for example to enforce access rules. A candidate that any filter rejects is skipped without being read, and the search moves to the next one. `HasLyrics()` takes no filter, so callers that need one should use `HasLyricsSidecar()` for the sidecar check.
 
