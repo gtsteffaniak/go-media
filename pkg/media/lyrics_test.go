@@ -3,6 +3,7 @@ package media
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,4 +38,16 @@ func TestLyricsSidecarSkipsDeniedFiles(t *testing.T) {
 
 	_, _, ok = LyricsSidecar(filepath.Join(dir, "song.mp3"), func(string) bool { return false })
 	require.False(t, ok)
+}
+
+func TestHasLyricsSidecar(t *testing.T) {
+	dir := t.TempDir()
+	song := filepath.Join(dir, "song.mp3")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.yaml"), []byte(" \n"), 0o644))
+	require.False(t, HasLyricsSidecar(song))
+
+	late := append([]byte(strings.Repeat(" ", 5000)), "hello"...)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.lrc"), late, 0o644))
+	require.True(t, HasLyricsSidecar(song))
+	require.False(t, HasLyricsSidecar(song, func(string) bool { return false }))
 }

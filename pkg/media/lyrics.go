@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,12 +25,46 @@ func LyricsFromReader(r io.ReaderAt, size int64) (string, string, error) {
 
 // LyricsSidecar reads a sidecar lyrics file next to mediaPath if present.
 // When allow is given, candidates it rejects are skipped without being read.
-func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (string, string, bool) {
-	dir := filepath.Dir(mediaPath)
-	base := filepath.Base(mediaPath)
-	name := strings.TrimSuffix(base, filepath.Ext(base))
+func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (text, format string, ok bool) {
+	eachLyricsSidecar(mediaPath, allow, func(path, ext string) bool {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+		if text = strings.TrimSpace(string(data)); text == "" {
+			return false
+		}
+		format, ok = strings.TrimPrefix(ext, "."), true
+		return true
+	})
+	return text, format, ok
+}
+
+// HasLyricsSidecar is like LyricsSidecar but stops at the first non-blank block.
+func HasLyricsSidecar(mediaPath string, allow ...func(path string) bool) (found bool) {
+	buf := make([]byte, 4096)
+	eachLyricsSidecar(mediaPath, allow, func(path, _ string) bool {
+		f, err := os.Open(path)
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		for !found && err == nil {
+			var n int
+			n, err = f.Read(buf)
+			found = len(bytes.TrimSpace(buf[:n])) > 0
+		}
+		return found
+	})
+	return found
+}
+
+// eachLyricsSidecar calls use on each readable candidate until it returns true.
+func eachLyricsSidecar(mediaPath string, allow []func(path string) bool, use func(path, ext string) bool) {
+	clean := filepath.Clean(mediaPath)
+	name := strings.TrimSuffix(clean, filepath.Ext(clean))
 	for _, ext := range lyricsSidecarExts {
-		path := filepath.Join(dir, name+ext)
+		path := name + ext
 		if len(allow) > 0 && allow[0] != nil && !allow[0](path) {
 			continue
 		}
@@ -37,22 +72,15 @@ func LyricsSidecar(mediaPath string, allow ...func(path string) bool) (string, s
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 15*1024*1024 {
 			continue
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
+		if use(path, ext) {
+			return
 		}
-		text := strings.TrimSpace(string(data))
-		if text == "" {
-			continue
-		}
-		return text, strings.TrimPrefix(ext, "."), true
 	}
-	return "", "", false
 }
 
 // HasLyrics reports embedded lyrics or a readable sidecar.
 func HasLyrics(r io.ReaderAt, size int64, mediaPath string) bool {
-	if _, _, ok := LyricsSidecar(mediaPath); ok {
+	if HasLyricsSidecar(mediaPath) {
 		return true
 	}
 	fmt, err := sniff.Detect(r, size)
