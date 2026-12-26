@@ -140,14 +140,34 @@ MP4 sample entries (AV1, ProRes, PCM, AC-3, E-AC-3, Opus, FLAC) and MKV codec ID
 
 ## Lyrics
 
-**API:** `HasLyrics()`, `LyricsFromReader()`, `LyricsSidecar()` (`.lrc` next to media)
+**API:** `HasLyrics()`, `LyricsFromReader()`, `LyricsSidecar()`, `HasLyricsSidecar()`
 
 **ffmpeg equivalent:** no single standard; often USLT/LYRICS ID3 or custom tags — compare harness uses fixtures + sidecar `.lrc`
 
 | Source | Applies to | Status | Notes |
 |--------|------------|:------:|-------|
 | Embedded (ID3 USLT, etc.) | Audio containers | 🟡 | Format-dependent. FLAC lyrics match ffprobe in the gate; ffmpeg-written MP3 `USLT` is not surfaced yet |
-| Sidecar `.lrc` | Any path with sibling `.lrc` | ✅ | Text matches the file in the gate |
+| Sidecar `.yaml`, `.yml` | Any path with a sibling lyricsfile | ✅ | With a top-level `lines` or `plain` key |
+| Sidecar `.ttml`, `.elrc`, `.srt`, `.vtt` | Any path with a sibling file | ✅ | |
+| Sidecar `.lrc` | Any path with a sibling file | ✅ | Text matches the file in the gate |
+
+### Sidecar lookup
+
+A sidecar shares the media file path, with the extension replaced (`song.mp3` -> `song.lrc`). Candidates are tried in this order, and the first usable one wins: `.yaml`, `.yml`, `.ttml`, `.elrc`, `.lrc`, `.srt`, `.vtt`.
+
+A candidate is skipped when:
+
+- is not a regular file (symlinks are not followed)
+- is larger than 15 MiB
+- cannot be read
+- is empty or only whitespace
+- is YAML that does not parse, or whose first document is not a mapping with a top-level `lines` or `plain` key, so unrelated YAML beside the media is not returned as lyrics
+
+`LyricsSidecar()` returns the file text with surrounding whitespace trimmed, plus the extension without its dot as the format hint. YAML is parsed only for the key check above. Sidecar text is otherwise not validated or converted.
+
+`HasLyricsSidecar()` applies the same rules but returns only whether one was found. YAML is read and parsed in full to verify it's a valid lyricsfile and no unrelated content, to allow fallback to another format. Other formats stop at the first non-space character
+
+Both functions accept optional `allow func(path string) bool` filters, for example to enforce access rules. A candidate that any filter rejects is skipped without being read, and the search moves to the next one. `HasLyrics()` takes no filter, so callers that need one should use `HasLyricsSidecar()` for the sidecar check.
 
 ---
 
@@ -309,7 +329,7 @@ Times are container pts (ffprobe's `pts_time`; a non-zero `start_time` is kept),
 | `ReadTags` | Title, artist, album, … |
 | `InspectAudio` | Tags, embedded lyrics flag, and optional cover bytes from one parse (use this instead of `ReadTags` + `HasLyrics` + `EmbeddedArtwork`) |
 | `HasArtwork`, `EmbeddedArtwork` | Cover image bytes |
-| `HasLyrics`, `LyricsFromReader`, `LyricsSidecar` | Lyrics |
+| `HasLyrics`, `LyricsFromReader`, `LyricsSidecar`, `HasLyricsSidecar` | Lyrics |
 | `ListSubtitleTracks`, `ExtractEmbeddedSubtitle`, `ExtractEmbeddedSubtitleWindow`, `SubtitleToWebVTT`, `ExternalSubtitleTracks` | Subtitles |
 | `Thumbnail`, `ThumbnailSmall`, `ThumbnailLarge`, `ThumbnailRasterPNG` | Thumbnails |
 | `ApplyPreset`, `OptionsForPreset` | FileBrowser-style presets |
