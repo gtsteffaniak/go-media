@@ -43,11 +43,14 @@ func TestProbeMPEG2TSFixture(t *testing.T) {
 // and rejects reads into the middle region. It counts ReadAt calls/bytes so a
 // regression to full-file or per-packet scanning fails the test.
 type boundedTSReaderAt struct {
-	packets    []byte
-	size       int64
-	calls      int
-	bytesRead  int64
-	middleRead int
+	packets []byte
+	// tailPackets, when set, replaces the last ptsProbeWindow bytes so tests
+	// can model a file whose tail contains no video PTS.
+	tailPackets []byte
+	size        int64
+	calls       int
+	bytesRead   int64
+	middleRead  int
 }
 
 func (r *boundedTSReaderAt) ReadAt(p []byte, off int64) (int, error) {
@@ -64,8 +67,12 @@ func (r *boundedTSReaderAt) ReadAt(p []byte, off int64) (int, error) {
 	}
 	var n int
 	for n < len(p) {
-		pos := (off + int64(n)) % int64(len(r.packets))
-		chunk := copy(p[n:], r.packets[pos:])
+		pattern := r.packets
+		if len(r.tailPackets) > 0 && off >= r.size-int64(ptsProbeWindow)-int64(m2tsStride) {
+			pattern = r.tailPackets
+		}
+		pos := (off + int64(n)) % int64(len(pattern))
+		chunk := copy(p[n:], pattern[pos:])
 		if chunk == 0 {
 			break
 		}
@@ -116,6 +123,40 @@ func TestProbeMPEGTSBoundedReads(t *testing.T) {
 	}
 	if m.Duration <= 0 {
 		t.Fatalf("duration=%v want > 0", m.Duration)
+	}
+	if ra.middleRead != 0 {
+		t.Fatalf("read TS middle region %d times", ra.middleRead)
+	}
+	if ra.calls > 100 || ra.bytesRead > 6<<20 {
+		t.Fatalf("bounded scan should use <=100 chunk reads and <=6MiB, got calls=%d bytes=%d", ra.calls, ra.bytesRead)
+	}
+}
+
+func TestProbeMPEGTSDurationUnknownWhenTailHasNoVideoPTS(t *testing.T) {
+	fixture, err := os.ReadFile("../../testdata/mpeg2_176x144.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nullPacket := make([]byte, packetSize)
+	nullPacket[0] = SyncByte
+	nullPacket[1] = 0x1F
+	nullPacket[2] = 0xFF
+	nullPacket[3] = 0x10
+	for i := 4; i < len(nullPacket); i++ {
+		nullPacket[i] = 0xFF
+	}
+	size := (int64(4)<<30 + 123456789) / packetSize * packetSize
+	ra := &boundedTSReaderAt{packets: fixture, tailPackets: nullPacket, size: size}
+
+	m, err := Probe(ra, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Streams) == 0 || m.Streams[0].Codec != "mpeg2video" {
+		t.Fatalf("streams=%+v want mpeg2video", m.Streams)
+	}
+	if m.Duration != 0 {
+		t.Fatalf("duration=%v want 0 when tail has no video PTS", m.Duration)
 	}
 	if ra.middleRead != 0 {
 		t.Fatalf("read TS middle region %d times", ra.middleRead)

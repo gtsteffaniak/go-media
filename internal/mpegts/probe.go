@@ -203,9 +203,9 @@ func scanPacketRange(r io.ReaderAt, size int64, lay Layout, start, end int64, fn
 }
 
 func scanVideoPTSRange(r io.ReaderAt, size int64, lay Layout, videoPID uint16) (minPTS, maxPTS uint64, ok bool) {
-	br := bitreader.NewReader(nil)
-	p := &Packet{}
-	scan := func(start, end int64) {
+	scan := func(start, end int64) (windowMin, windowMax uint64, found bool) {
+		br := bitreader.NewReader(nil)
+		p := &Packet{}
 		scanPacketRange(r, size, lay, start, end, func(pkt []byte) bool {
 			if pkt[0] != SyncByte {
 				return true
@@ -218,30 +218,44 @@ func scanVideoPTSRange(r io.ReaderAt, size int64, lay Layout, videoPID uint16) (
 				return true
 			}
 			if pts, ok2 := peekPESPTS(p.Payload); ok2 {
-				if !ok || pts < minPTS {
-					minPTS = pts
+				if !found || pts < windowMin {
+					windowMin = pts
 				}
-				if !ok || pts >= maxPTS {
-					maxPTS = pts
+				if !found || pts >= windowMax {
+					windowMax = pts
 				}
-				ok = true
+				found = true
 			}
 			return true
 		})
+		return windowMin, windowMax, found
 	}
 
 	window := int64(ptsProbeWindow)
 	if size <= 2*window {
-		scan(0, size)
-		return minPTS, maxPTS, ok
+		return scan(0, size)
 	}
-	scan(0, window)
+	// A duration needs timestamps from both ends: head-only PTS would report
+	// only the tiny span covered by the first window as the whole duration.
+	// If either bounded end has no video PTS, report unknown instead of a
+	// silently wrong duration.
+	headMin, headMax, headOK := scan(0, window)
 	tailStart := (size - window) / int64(lay.Stride) * int64(lay.Stride)
 	if tailStart < window {
 		tailStart = window
 	}
-	scan(tailStart, size)
-	return minPTS, maxPTS, ok
+	tailMin, tailMax, tailOK := scan(tailStart, size)
+	if !headOK || !tailOK {
+		return 0, 0, false
+	}
+	minPTS, maxPTS = headMin, headMax
+	if tailMin < minPTS {
+		minPTS = tailMin
+	}
+	if tailMax > maxPTS {
+		maxPTS = tailMax
+	}
+	return minPTS, maxPTS, true
 }
 
 type program struct {
