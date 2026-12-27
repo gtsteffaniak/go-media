@@ -14,7 +14,18 @@ const (
 	packetSize = 188
 	m2tsPrefix = 4
 	m2tsStride = packetSize + m2tsPrefix
-	maxProbe   = 8192 // packets
+	maxProbe   = 8192 // packets for PAT/PMT discovery
+
+	// ptsProbeWindow bounds how many bytes are sampled from each end of the
+	// file when estimating duration from video PTS. MPEG-TS has no global
+	// duration header; scanning to EOF is unbounded for multi-GB files and
+	// prohibitive over ranged/remote io.ReaderAt implementations.
+	ptsProbeWindow = 2 << 20 // bytes from each end
+	// scanChunkBytes bounds each ReadAt when walking packets sequentially.
+	// Aligned chunk reads keep large files cheap on local disk and make remote
+	// ReaderAt implementations issue tens of range reads instead of one per
+	// 188-byte packet.
+	scanChunkBytes = 64 << 10
 )
 
 // Layout reports how TS packets are stored in the file.
@@ -87,7 +98,8 @@ func VideoES(r io.ReaderAt, size int64, meta *Meta) ([]byte, error) {
 	return concatVideoES(r, size, meta)
 }
 
-// Probe parses PAT/PMT and estimates duration from the highest video PTS seen.
+// Probe parses PAT/PMT and estimates duration from video PTS sampled at the
+// head and tail of the file.
 func Probe(r io.ReaderAt, size int64) (*Meta, error) {
 	lay, ok := DetectLayout(r, size)
 	if !ok {
@@ -98,23 +110,16 @@ func Probe(r io.ReaderAt, size int64) (*Meta, error) {
 	var videoPID uint16
 	var videoType byte
 
-	pktBuf := make([]byte, packetSize)
 	br := bitreader.NewReader(nil)
 	p := &Packet{}
-
-	for off, i := int64(0), 0; off+int64(lay.Stride) <= size && i < maxProbe; i, off = i+1, off+int64(lay.Stride) {
-		rec := make([]byte, lay.Stride)
-		n, _ := ioat.ReadRange(r, size, off, rec)
-		if n < lay.Stride {
-			break
+	lookupEnd := min64(size, int64(maxProbe)*int64(lay.Stride))
+	scanPacketRange(r, size, lay, 0, lookupEnd, func(pkt []byte) bool {
+		if pkt[0] != SyncByte {
+			return true
 		}
-		copy(pktBuf, rec[lay.Offset:lay.Offset+packetSize])
-		if pktBuf[0] != SyncByte {
-			continue
-		}
-		br = bitreader.NewReader(bytes.NewReader(pktBuf))
+		br = bitreader.NewReader(bytes.NewReader(pkt))
 		if err := p.Next(br); err != nil {
-			continue
+			return true
 		}
 		if p.PID == 0 && p.PayloadUnitStartIndicator {
 			for _, e := range parsePAT(p.Payload) {
@@ -134,7 +139,9 @@ func Probe(r io.ReaderAt, size int64) (*Meta, error) {
 				}
 			}
 		}
-	}
+		// PAT and PMT are enough to describe the program; stop reading early.
+		return len(m.Streams) == 0
+	})
 	if len(m.Streams) == 0 {
 		return nil, errs.Unsup("probe", "mpegts: no program map in bounded scan")
 	}
@@ -148,37 +155,92 @@ func Probe(r io.ReaderAt, size int64) (*Meta, error) {
 	return m, nil
 }
 
-func scanVideoPTSRange(r io.ReaderAt, size int64, lay Layout, videoPID uint16) (minPTS, maxPTS uint64, ok bool) {
-	pktBuf := make([]byte, packetSize)
-	br := bitreader.NewReader(nil)
-	p := &Packet{}
-	for off := int64(0); off+int64(lay.Stride) <= size; off += int64(lay.Stride) {
-		rec := make([]byte, lay.Stride)
-		n, _ := ioat.ReadRange(r, size, off, rec)
+// scanPacketRange reads whole TS packets from [start, end) in stride-aligned
+// chunks and invokes fn for each packet's 188-byte payload (after any M2TS
+// prefix). fn returns false to stop early. Truncated/invalid reads end the scan
+// like the previous per-packet loop did.
+func scanPacketRange(r io.ReaderAt, size int64, lay Layout, start, end int64, fn func(pkt []byte) bool) {
+	stride := int64(lay.Stride)
+	if stride <= 0 {
+		return
+	}
+	if start < 0 {
+		start = 0
+	}
+	if end > size {
+		end = size
+	}
+	start -= start % stride
+	chunkBytes := int64(scanChunkBytes) / stride * stride
+	if chunkBytes <= 0 {
+		chunkBytes = stride
+	}
+	buf := make([]byte, chunkBytes)
+	for base := start; base < end; base += chunkBytes {
+		want := chunkBytes
+		if base+want > end {
+			want = end - base
+		}
+		want -= want % stride
+		if want <= 0 {
+			break
+		}
+		n, _ := ioat.ReadRange(r, size, base, buf[:want])
 		if n < lay.Stride {
 			break
 		}
-		copy(pktBuf, rec[lay.Offset:lay.Offset+packetSize])
-		if pktBuf[0] != SyncByte {
-			continue
-		}
-		br = bitreader.NewReader(bytes.NewReader(pktBuf))
-		if err := p.Next(br); err != nil {
-			continue
-		}
-		if uint16(p.PID) != videoPID || !p.PayloadUnitStartIndicator {
-			continue
-		}
-		if pts, ok2 := peekPESPTS(p.Payload); ok2 {
-			if !ok || pts < minPTS {
-				minPTS = pts
+		usable := n - n%lay.Stride
+		for off := 0; off+lay.Stride <= usable; off += lay.Stride {
+			pkt := buf[off+lay.Offset : off+lay.Offset+packetSize]
+			if !fn(pkt) {
+				return
 			}
-			if !ok || pts >= maxPTS {
-				maxPTS = pts
-			}
-			ok = true
+		}
+		if n < int(want) {
+			break
 		}
 	}
+}
+
+func scanVideoPTSRange(r io.ReaderAt, size int64, lay Layout, videoPID uint16) (minPTS, maxPTS uint64, ok bool) {
+	br := bitreader.NewReader(nil)
+	p := &Packet{}
+	scan := func(start, end int64) {
+		scanPacketRange(r, size, lay, start, end, func(pkt []byte) bool {
+			if pkt[0] != SyncByte {
+				return true
+			}
+			br = bitreader.NewReader(bytes.NewReader(pkt))
+			if err := p.Next(br); err != nil {
+				return true
+			}
+			if uint16(p.PID) != videoPID || !p.PayloadUnitStartIndicator {
+				return true
+			}
+			if pts, ok2 := peekPESPTS(p.Payload); ok2 {
+				if !ok || pts < minPTS {
+					minPTS = pts
+				}
+				if !ok || pts >= maxPTS {
+					maxPTS = pts
+				}
+				ok = true
+			}
+			return true
+		})
+	}
+
+	window := int64(ptsProbeWindow)
+	if size <= 2*window {
+		scan(0, size)
+		return minPTS, maxPTS, ok
+	}
+	scan(0, window)
+	tailStart := (size - window) / int64(lay.Stride) * int64(lay.Stride)
+	if tailStart < window {
+		tailStart = window
+	}
+	scan(tailStart, size)
 	return minPTS, maxPTS, ok
 }
 
