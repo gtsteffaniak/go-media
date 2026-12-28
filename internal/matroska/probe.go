@@ -3,6 +3,7 @@
 package matroska
 
 import (
+	"errors"
 	"io"
 	"math/bits"
 	"time"
@@ -195,8 +196,11 @@ func readHead(r io.ReaderAt, size int64) (*segmentHead, error) {
 	for off < segEnd {
 		id, hdrLen, dataSize, err := readElementHeader(r, off, segEnd)
 		if err != nil {
-			// A truncated header keeps whatever was already parsed.
-			break
+			// A corrupt/truncated header keeps whatever was already parsed.
+			if errors.Is(err, errs.Corrupt) {
+				break
+			}
+			return nil, err
 		}
 		if dataSize < 0 {
 			// Unknown-size element (live streams). Its end cannot be found without

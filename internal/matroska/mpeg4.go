@@ -132,5 +132,11 @@ func mpeg4ThumbErr(err error) error {
 	if errors.As(err, &ue) {
 		return errs.Unsup("thumbnail", "matroska: "+ue.Reason)
 	}
+	if !errors.Is(err, errs.Corrupt) && !errors.Is(err, io.EOF) {
+		// Propagate I/O failures (timeouts, closed connections, short reads
+		// from a remote reader) so callers can retry instead of treating
+		// the file as permanently unsupported.
+		return err
+	}
 	return errs.Unsup("thumbnail", "matroska: "+err.Error())
 }
