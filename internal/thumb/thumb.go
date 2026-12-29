@@ -244,7 +244,10 @@ func decodeSource(r interface {
 		// full-file reads. The header is passed down so the decoders do not re-read it.
 		hdr, err := matroska.ProbeHeader(r, size)
 		if err != nil {
-			return nil, "", errs.Unsup("thumbnail", "matroska header unreadable")
+			if errors.Is(err, errs.Corrupt) || errors.Is(err, io.EOF) {
+				return nil, "", errs.Unsup("thumbnail", "matroska header unreadable")
+			}
+			return nil, "", err
 		}
 		if len(hdr.VideoCodecIDs) == 0 {
 			return nil, "", errs.Unsup("thumbnail", "matroska: no video track in bounded header (unknown-size cluster, truncated, or no Segment)")

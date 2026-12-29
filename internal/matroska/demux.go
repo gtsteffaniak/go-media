@@ -89,7 +89,7 @@ func indexSegment(r io.ReaderAt, size int64) (*segmentIndex, error) {
 	for off < segEnd {
 		id, hdrLen, dataSize, err := readElementHeader(r, off, segEnd)
 		if err != nil {
-			break
+			return nil, err
 		}
 		if id == idCluster {
 			ix.firstCluster = off
@@ -399,7 +399,7 @@ func (w *clusterWalker) next() (blockInfo, error) {
 			w.inCluster = false
 			id, hdrLen, dataSize, err := readElementHeader(w.r, w.off, w.segEnd)
 			if err != nil {
-				return blockInfo{}, io.EOF
+				return blockInfo{}, err
 			}
 			if id != idCluster {
 				if dataSize < 0 {
@@ -420,7 +420,7 @@ func (w *clusterWalker) next() (blockInfo, error) {
 		id, hdrLen, dataSize, err := readElementHeader(w.r, w.off, w.clusterEnd)
 		if err != nil {
 			// Truncated tail: end the walk cleanly.
-			return blockInfo{}, io.EOF
+			return blockInfo{}, err
 		}
 		if isTopLevelID(id) {
 			// Next Segment child inside an unknown-size Cluster.

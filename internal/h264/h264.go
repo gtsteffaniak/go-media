@@ -33,6 +33,7 @@
 package h264
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -42,6 +43,7 @@ import (
 	"github.com/gtsteffaniak/go-media/internal/errs"
 	"github.com/gtsteffaniak/go-media/internal/h264/cleanroom"
 	"github.com/gtsteffaniak/go-media/internal/h264/cleanroom/decode"
+	"github.com/gtsteffaniak/go-media/internal/h264/cleanroom/nal"
 	"github.com/gtsteffaniak/go-media/internal/h264/frame"
 )
 
@@ -96,6 +98,9 @@ func decodeFrame(avcc *mp4.AVCDecoderConfiguration, sample []byte, fast bool) (*
 	if lenSize < 1 || lenSize > 4 {
 		lenSize = 4
 	}
+	if isAnnexB(sample) && !validAVCC(sample, lenSize) {
+		sample = annexBToAVCC(sample, lenSize)
+	}
 	sps := inBandSPS(sample, lenSize)
 	if sps == nil && avcc != nil && len(avcc.SequenceParameterSets) > 0 {
 		sps = avcc.SequenceParameterSets[0].NALUnit
@@ -122,6 +127,63 @@ func decodeFrame(avcc *mp4.AVCDecoderConfiguration, sample []byte, fast bool) (*
 	out := cleanroom.ToFrame(dec, frames[0])
 	releaseDecoder(dec)
 	return out, nil
+}
+
+// isAnnexB reports whether a sample uses Annex-B start codes rather than
+// AVCC length prefixes. Some Matroska muxers store H.264 blocks as Annex-B
+// even though CodecPrivate declares an avcC framing.
+func isAnnexB(data []byte) bool {
+	if len(data) >= 4 && data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 1 {
+		return true
+	}
+	return len(data) >= 3 && data[0] == 0 && data[1] == 0 && data[2] == 1
+}
+
+// validAVCC reports whether data parses cleanly as a sequence of
+// lenSize-prefixed NAL units (each length non-zero and fully contained).
+func validAVCC(data []byte, lenSize int) bool {
+	if lenSize < 1 || lenSize > 4 {
+		lenSize = 4
+	}
+	for len(data) >= lenSize {
+		n := 0
+		for _, b := range data[:lenSize] {
+			n = n<<8 | int(b)
+		}
+		data = data[lenSize:]
+		if n <= 0 || n > len(data) {
+			return false
+		}
+		data = data[n:]
+	}
+	return len(data) == 0
+}
+
+// annexBToAVCC converts an Annex-B access unit to length-prefixed NAL units
+// using lenSize-byte big-endian lengths.
+func annexBToAVCC(es []byte, lenSize int) []byte {
+	units := nal.SplitAnnexB(es)
+	out := make([]byte, 0, len(es))
+	var hdr [4]byte
+	for _, unit := range units {
+		n := len(unit)
+		switch lenSize {
+		case 1:
+			out = append(out, byte(n))
+		case 2:
+			binary.BigEndian.PutUint16(hdr[:2], uint16(n))
+			out = append(out, hdr[:2]...)
+		case 3:
+			hdr[0] = byte(n >> 16)
+			binary.BigEndian.PutUint16(hdr[1:3], uint16(n))
+			out = append(out, hdr[:3]...)
+		default:
+			binary.BigEndian.PutUint32(hdr[:], uint32(n))
+			out = append(out, hdr[:4]...)
+		}
+		out = append(out, unit...)
+	}
+	return out
 }
 
 func recoverDecode(err *error) {
