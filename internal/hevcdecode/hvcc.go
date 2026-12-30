@@ -40,8 +40,5 @@ func ParseHVCCRecord(b []byte) (*HVCCRecord, error) {
 			off += nalLen
 		}
 	}
-	if len(paramSets) == 0 {
-		return nil, errs.UnsupProfile("hevc", "hvcC has no VPS/SPS/PPS")
-	}
 	return &HVCCRecord{LengthSize: lengthSize, ParamSets: paramSets}, nil
 }
