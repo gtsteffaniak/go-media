@@ -35,7 +35,7 @@ func mpeg2SeekKeyframeES(r io.ReaderAt, size int64, meta *Meta, seekSec float64)
 func h264SeekKeyframeES(r io.ReaderAt, size int64, meta *Meta, seekSec float64) ([]byte, error) {
 	es, err := seekKeyframeES(r, size, meta, seekSec, h264ParamSets, h264HasIDR)
 	if err != nil {
-		return nil, errs.Unsup("thumbnail", "mpegts: no H.264 IDR with SPS/PPS")
+		return nil, errs.UnsupProfile("thumbnail", "mpegts: no H.264 IDR with SPS/PPS")
 	}
 	return es, nil
 }
