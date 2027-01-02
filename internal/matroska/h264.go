@@ -57,12 +57,15 @@ func H264KeyframeAtSeek(r io.ReaderAt, size int64, h *Header, seekPercent float6
 			break
 		}
 	}
-	pick, ms, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "H.264")
+	avcc := h264.ParseAVCConfigRecord(config)
+	pick, ms, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "H.264", func(sample []byte) bool {
+		return h264.IsKeyframeSample(avcc, sample)
+	})
 	if err != nil {
 		return nil, mpeg4ThumbErr(err)
 	}
 	if pick == nil {
 		return nil, errs.Unsup("thumbnail", "matroska: no H.264 keyframe found")
 	}
-	return &H264Keyframe{Sample: pick, AVCC: h264.ParseAVCConfigRecord(config), TimeMs: ms}, nil
+	return &H264Keyframe{Sample: pick, AVCC: avcc, TimeMs: ms}, nil
 }
