@@ -98,8 +98,23 @@ func decodeFrame(avcc *mp4.AVCDecoderConfiguration, sample []byte, fast bool) (*
 	if lenSize < 1 || lenSize > 4 {
 		lenSize = 4
 	}
-	if isAnnexB(sample) && !validAVCC(sample, lenSize) {
+	switch {
+	case isAnnexB(sample) && !validAVCC(sample, lenSize):
 		sample = annexBToAVCC(sample, lenSize)
+	case !validAVCC(sample, lenSize):
+		// Some Matroska muxers write blocks with a different NAL length
+		// width than CodecPrivate declares (for example 3-byte prefixes
+		// with an avcC that says lengthSizeMinusOne=3). ffmpeg recovers
+		// such samples; detect the width that actually parses and use it
+		// for both the sample and the prepended avcC parameter sets.
+		if alt := detectAVCCLenSize(sample, lenSize); alt != lenSize {
+			lenSize = alt
+			if avcc != nil {
+				cfg := *avcc
+				cfg.LengthSizeMinusOne = uint8(lenSize - 1)
+				avcc = &cfg
+			}
+		}
 	}
 	sps := inBandSPS(sample, lenSize)
 	if sps == nil && avcc != nil && len(avcc.SequenceParameterSets) > 0 {
@@ -159,6 +174,51 @@ func validAVCC(data []byte, lenSize int) bool {
 	return len(data) == 0
 }
 
+// plausibleAVCC reports whether data parses as lenSize-prefixed NAL units
+// whose headers are well-formed H.264 NAL headers (forbidden bit clear, type
+// 1..23) and include at least one slice NAL. It rejects accidental parses
+// when probing widths other than the declared one.
+func plausibleAVCC(data []byte, lenSize int) bool {
+	if lenSize < 1 || lenSize > 4 {
+		return false
+	}
+	sawSlice := false
+	for len(data) >= lenSize {
+		n := 0
+		for _, b := range data[:lenSize] {
+			n = n<<8 | int(b)
+		}
+		data = data[lenSize:]
+		if n <= 0 || n > len(data) {
+			return false
+		}
+		nal := data[:n]
+		data = data[n:]
+		if len(nal) == 0 || nal[0]&0x80 != 0 {
+			return false
+		}
+		t := nal[0] & 0x1f
+		if t == 0 || t > 23 {
+			return false
+		}
+		if t == 1 || t == 5 {
+			sawSlice = true
+		}
+	}
+	return len(data) == 0 && sawSlice
+}
+
+// detectAVCCLenSize returns the first width in 1..4 that parses data as
+// plausible AVCC, falling back to declared when none does.
+func detectAVCCLenSize(data []byte, declared int) int {
+	for _, n := range []int{declared, 1, 2, 3, 4} {
+		if n >= 1 && n <= 4 && plausibleAVCC(data, n) {
+			return n
+		}
+	}
+	return declared
+}
+
 // annexBToAVCC converts an Annex-B access unit to length-prefixed NAL units
 // using lenSize-byte big-endian lengths.
 func annexBToAVCC(es []byte, lenSize int) []byte {
@@ -209,6 +269,8 @@ func mapDecodeErr(err error) error {
 		return errs.UnsupProfile("h264 keyframe", msg)
 	case strings.Contains(msg, "MBAFF"), strings.Contains(msg, "field_pic"), strings.Contains(msg, "interlaced"):
 		return errs.UnsupProfile("h264 keyframe", msg)
+	case strings.Contains(msg, "invalid NALU length"):
+		return fmt.Errorf("%w: %w", errs.Corrupt, err)
 	default:
 		return fmt.Errorf("h264 decode: %w", err)
 	}
