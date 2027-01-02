@@ -95,12 +95,15 @@ func keyframeAtSeek(r io.ReaderAt, ix *segmentIndex, track uint64, scale uint64,
 		if err != nil {
 			return nil, 0, err
 		}
-		if bi.track != track || bi.payloadLen <= 0 || !bi.keyframe {
+		if bi.track != track || bi.payloadLen <= 0 {
 			continue
 		}
 		tsMs := timecodeTicksToMs(bi.timecode, scale)
 		if tsMs > targetMs && pick != nil {
 			break
+		}
+		if !bi.keyframe {
+			continue
 		}
 		if bi.payloadLen > maxCollectBytes {
 			return nil, 0, errs.Unsup("matroska", codec+" keyframe too large")
