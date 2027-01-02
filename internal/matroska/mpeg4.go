@@ -61,7 +61,7 @@ func MPEG4PictureAtSeek(r io.ReaderAt, size int64, h *Header, seekPercent float6
 			break
 		}
 	}
-	pick, _, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "MPEG-4")
+	pick, _, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "MPEG-4", nil)
 	if err != nil {
 		return nil, mpeg4ThumbErr(err)
 	}
@@ -79,7 +79,7 @@ func MPEG4PictureAtSeek(r io.ReaderAt, size int64, h *Header, seekPercent float6
 // or before targetMs (the first keyframe after it when none precede it) and
 // its timestamp in milliseconds. It returns a nil frame when the track has no
 // keyframe from the seek cluster on.
-func keyframeAtSeek(r io.ReaderAt, ix *segmentIndex, track uint64, scale uint64, targetMs int64, codec string) ([]byte, int64, error) {
+func keyframeAtSeek(r io.ReaderAt, ix *segmentIndex, track uint64, scale uint64, targetMs int64, codec string, accept func([]byte) bool) ([]byte, int64, error) {
 	start, err := seekStartCluster(r, ix, track, msToTicks(targetMs, scale), true)
 	if err != nil {
 		return nil, 0, err
@@ -95,12 +95,15 @@ func keyframeAtSeek(r io.ReaderAt, ix *segmentIndex, track uint64, scale uint64,
 		if err != nil {
 			return nil, 0, err
 		}
-		if bi.track != track || bi.payloadLen <= 0 || !bi.keyframe {
+		if bi.track != track || bi.payloadLen <= 0 {
 			continue
 		}
 		tsMs := timecodeTicksToMs(bi.timecode, scale)
 		if tsMs > targetMs && pick != nil {
 			break
+		}
+		if !bi.keyframe {
+			continue
 		}
 		if bi.payloadLen > maxCollectBytes {
 			return nil, 0, errs.Unsup("matroska", codec+" keyframe too large")
@@ -109,9 +112,13 @@ func keyframeAtSeek(r io.ReaderAt, ix *segmentIndex, track uint64, scale uint64,
 		if err != nil {
 			return nil, 0, err
 		}
-		if len(frames) > 0 && len(frames[0]) > 0 {
-			pick, pickMs = frames[0], tsMs
+		if len(frames) == 0 || len(frames[0]) == 0 {
+			continue
 		}
+		if accept != nil && !accept(frames[0]) {
+			continue
+		}
+		pick, pickMs = frames[0], tsMs
 		if tsMs > targetMs {
 			break
 		}

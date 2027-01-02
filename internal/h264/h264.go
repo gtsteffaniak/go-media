@@ -91,16 +91,7 @@ func decodeFrame(avcc *mp4.AVCDecoderConfiguration, sample []byte, fast bool) (*
 	// only when there is no avcC.
 	// The same width is passed to the decoder so the prepended avcC sets and
 	// the sample's own NAL units are split with it.
-	lenSize := 4
-	if avcc != nil {
-		lenSize = int(avcc.LengthSizeMinusOne) + 1
-	}
-	if lenSize < 1 || lenSize > 4 {
-		lenSize = 4
-	}
-	if isAnnexB(sample) && !validAVCC(sample, lenSize) {
-		sample = annexBToAVCC(sample, lenSize)
-	}
+	sample, lenSize, avcc := normalizeAVCCSample(avcc, sample)
 	sps := inBandSPS(sample, lenSize)
 	if sps == nil && avcc != nil && len(avcc.SequenceParameterSets) > 0 {
 		sps = avcc.SequenceParameterSets[0].NALUnit
@@ -127,6 +118,50 @@ func decodeFrame(avcc *mp4.AVCDecoderConfiguration, sample []byte, fast bool) (*
 	out := cleanroom.ToFrame(dec, frames[0])
 	releaseDecoder(dec)
 	return out, nil
+}
+
+// normalizeAVCCSample reconciles the sample framing with avcC: Annex-B input
+// becomes length-prefixed, and a length width that does not parse falls back
+// to the plausible width the block actually uses (matching decodeFrame).
+func normalizeAVCCSample(avcc *mp4.AVCDecoderConfiguration, sample []byte) ([]byte, int, *mp4.AVCDecoderConfiguration) {
+	lenSize := 4
+	if avcc != nil {
+		lenSize = int(avcc.LengthSizeMinusOne) + 1
+	}
+	if lenSize < 1 || lenSize > 4 {
+		lenSize = 4
+	}
+	switch {
+	case isAnnexB(sample) && !validAVCC(sample, lenSize):
+		sample = annexBToAVCC(sample, lenSize)
+	case !validAVCC(sample, lenSize):
+		// Some Matroska muxers write blocks with a different NAL length
+		// width than CodecPrivate declares (for example 3-byte prefixes
+		// with an avcC that says lengthSizeMinusOne=3). ffmpeg recovers
+		// such samples; detect the width that actually parses and use it
+		// for both the sample and the prepended avcC parameter sets.
+		if alt := detectAVCCLenSize(sample, lenSize); alt != lenSize {
+			lenSize = alt
+			if avcc != nil {
+				cfg := *avcc
+				cfg.LengthSizeMinusOne = uint8(lenSize - 1)
+				avcc = &cfg
+			}
+		}
+	}
+	return sample, lenSize, avcc
+}
+
+// IsKeyframeSample reports whether sample is a sync sample the intra-only
+// decoder can start from (IDR or open-GOP intra/recovery picture). It lets
+// Matroska seek skip blocks whose container keyframe flag was set on a
+// P/B picture.
+func IsKeyframeSample(avcc *mp4.AVCDecoderConfiguration, sample []byte) bool {
+	if len(sample) == 0 {
+		return false
+	}
+	data, lenSize, _ := normalizeAVCCSample(avcc, sample)
+	return cleanroom.IsKeyframeAccessUnit(data, lenSize)
 }
 
 // isAnnexB reports whether a sample uses Annex-B start codes rather than
@@ -157,6 +192,51 @@ func validAVCC(data []byte, lenSize int) bool {
 		data = data[n:]
 	}
 	return len(data) == 0
+}
+
+// plausibleAVCC reports whether data parses as lenSize-prefixed NAL units
+// whose headers are well-formed H.264 NAL headers (forbidden bit clear, type
+// 1..23) and include at least one slice NAL. It rejects accidental parses
+// when probing widths other than the declared one.
+func plausibleAVCC(data []byte, lenSize int) bool {
+	if lenSize < 1 || lenSize > 4 {
+		return false
+	}
+	sawSlice := false
+	for len(data) >= lenSize {
+		n := 0
+		for _, b := range data[:lenSize] {
+			n = n<<8 | int(b)
+		}
+		data = data[lenSize:]
+		if n <= 0 || n > len(data) {
+			return false
+		}
+		nal := data[:n]
+		data = data[n:]
+		if len(nal) == 0 || nal[0]&0x80 != 0 {
+			return false
+		}
+		t := nal[0] & 0x1f
+		if t == 0 || t > 23 {
+			return false
+		}
+		if t == 1 || t == 5 {
+			sawSlice = true
+		}
+	}
+	return len(data) == 0 && sawSlice
+}
+
+// detectAVCCLenSize returns the first width in 1..4 that parses data as
+// plausible AVCC, falling back to declared when none does.
+func detectAVCCLenSize(data []byte, declared int) int {
+	for _, n := range []int{declared, 1, 2, 3, 4} {
+		if n >= 1 && n <= 4 && plausibleAVCC(data, n) {
+			return n
+		}
+	}
+	return declared
 }
 
 // annexBToAVCC converts an Annex-B access unit to length-prefixed NAL units
@@ -199,6 +279,11 @@ func mapDecodeErr(err error) error {
 	// P/B slices (including in a recovery-point picture accepted by the
 	// open-GOP rule) are a profile limit, not corruption: report unsupported
 	// so callers fall back to ffmpeg.
+	// P/B slices and samples without a decodable picture are a profile limit,
+	// not corruption: report unsupported so callers fall back to ffmpeg.
+	if errors.Is(err, cleanroom.ErrNoPicture) {
+		return errs.UnsupProfile("h264 keyframe", err.Error())
+	}
 	if errors.Is(err, decode.ErrInterSlice) {
 		return errs.UnsupProfile("h264 keyframe", err.Error())
 	}
@@ -209,6 +294,8 @@ func mapDecodeErr(err error) error {
 		return errs.UnsupProfile("h264 keyframe", msg)
 	case strings.Contains(msg, "MBAFF"), strings.Contains(msg, "field_pic"), strings.Contains(msg, "interlaced"):
 		return errs.UnsupProfile("h264 keyframe", msg)
+	case strings.Contains(msg, "invalid NALU length"):
+		return fmt.Errorf("%w: %w", errs.Corrupt, err)
 	default:
 		return fmt.Errorf("h264 decode: %w", err)
 	}

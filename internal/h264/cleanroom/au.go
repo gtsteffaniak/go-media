@@ -360,3 +360,19 @@ func extractAVCNalus(data []byte, lenSize int) ([][]byte, error) {
 	}
 	return nalus, nil
 }
+
+// IsKeyframeAccessUnit reports whether length-prefixed AVC data yields a
+// sync sample the intra-only decoder can start from: an IDR slice, or an
+// open-GOP intra/recovery-point picture (see openGOPKeyframe).
+func IsKeyframeAccessUnit(data []byte, lenSize int) bool {
+	nalus, err := extractAVCNalus(data, lenSize)
+	if err != nil {
+		return false
+	}
+	for _, nalu := range nalus {
+		if len(nalu) > 0 && nal.Type(nalu[0]&0x1f) == nal.TypeIDR {
+			return true
+		}
+	}
+	return openGOPKeyframe(nalus)
+}

@@ -38,7 +38,7 @@ func AV1ThumbYCbCrAtSeek(r io.ReaderAt, size int64, h *Header, seekPercent float
 			break
 		}
 	}
-	pick, _, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "AV1")
+	pick, _, err := keyframeAtSeek(r, ix, track, h.timecodeScale(), targetMs, "AV1", nil)
 	if err != nil {
 		return nil, av1ThumbErr(err)
 	}
